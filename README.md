@@ -24,8 +24,8 @@ VS Code の Dev Containers 拡張機能を使用します。
 
 ```bash
 python --version  # Python 3.11.x
-python -m venv /opt/venvs/slm
-source /opt/venvs/slm/bin/activate
+python -m venv /opt/venvs/.venv
+source /opt/venvs/.venv/bin/activate
 
 # CPU 環境の場合
 python -m pip install -r requirements-cpu.txt

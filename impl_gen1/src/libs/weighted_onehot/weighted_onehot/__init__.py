@@ -1,6 +1,6 @@
 """重み付き One-Hot 特徴量 (X) と正解トークン ID (Y) を生成するモジュール。
 
-normalized 形式の JSON（単一ファイルまたはディレクトリ）と SentencePiece の
+正規化済み SQLiteと SentencePiece の
 vocab ファイル（または model ファイル）を受け取り、以下の仕様で (X, Y) を作成する：
 
 - 1文書ごとに先頭を context_length (デフォルト 32) 個の <s> でパディングし、
@@ -15,6 +15,7 @@ vocab ファイル（または model ファイル）を受け取り、以下の�
 from __future__ import annotations
 
 import json
+import sys
 import math
 import time
 from datetime import datetime, timezone
@@ -24,6 +25,12 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 import scipy.sparse as sp
 import sentencepiece as spm
+
+# 単体 CLI でも同世代のコーパス読み込み処理を共有する。
+_corpus_path = str(Path(__file__).resolve().parents[2] / "chabsa_corpus")
+if _corpus_path not in sys.path:
+    sys.path.insert(0, _corpus_path)
+from chabsa_corpus import iter_documents
 
 __all__ = [
     "DEFAULT_BOS_TOKEN",
@@ -36,8 +43,7 @@ __all__ = [
     "body_ids_to_windows",
     "windows_to_csr",
     "build_xy_from_document",
-    "build_xy_from_file",
-    "build_xy_from_directory",
+    "build_xy_from_db",
     "build_and_save_xy",
 ]
 
@@ -180,33 +186,21 @@ class VocabTokenizer:
 
 
 def document_to_body_ids(
-    doc: dict,
+    doc: list[str],
     tokenizer: VocabTokenizer,
     *,
     newline_token: str = DEFAULT_NEWLINE_TOKEN,
     eos_token: str = DEFAULT_EOS_TOKEN,
 ) -> list[int]:
-    """simplified 形式の正規化済み JSON 1文書から、先頭 <s> を除くトークン ID 列を生成する。
+    """正規化済み文書の行リストから、先頭 <s> を除くトークン ID 列を生成する。
 
     生成されるトークン列:
         [文1のトークン列..., <n>, 文2のトークン列..., <n>, ..., 最終文のトークン列..., </s>]
     （先頭の 32 個の <s> パディングは body_ids_to_windows で付与する）
     """
-    sentences = doc.get("sentences", [])
-    cleaned_sentences: list[str] = []
-    for s in sentences:
-        text = s.get("sentence", "")
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        text = text.replace("\n", newline_token)
-        if text:
-            cleaned_sentences.append(text)
-
-    if not cleaned_sentences:
-        return []
-
     body_ids: list[int] = []
-    num_sents = len(cleaned_sentences)
-    for idx, sent in enumerate(cleaned_sentences):
+    num_sents = len(doc)
+    for idx, sent in enumerate(doc):
         # コーパス作成時と同じく、最終文以外は末尾に <n>、最終文は末尾に </s> を付けてエンコード
         suffix = newline_token if idx < num_sents - 1 else eos_token
         line_ids = tokenizer.encode_ids(f"{sent}{suffix}")
@@ -283,7 +277,7 @@ def windows_to_csr(
 
 
 def build_xy_from_document(
-    doc: dict,
+    doc: list[str],
     tokenizer: VocabTokenizer,
     *,
     context_length: int = DEFAULT_CONTEXT_LENGTH,
@@ -291,7 +285,7 @@ def build_xy_from_document(
     eos_token: str = DEFAULT_EOS_TOKEN,
     newline_token: str = DEFAULT_NEWLINE_TOKEN,
 ) -> tuple[sp.csr_matrix, np.ndarray]:
-    """正規化済み JSON 辞書 1 件から (X: csr_matrix, Y: ndarray) を生成する。"""
+    """正規化済み文書の行リストから (X: csr_matrix, Y: ndarray) を生成する。"""
     bos_id = tokenizer.token_to_id(bos_token)
     body_ids = document_to_body_ids(
         doc,
@@ -312,8 +306,8 @@ def build_xy_from_document(
     return x, y
 
 
-def build_xy_from_file(
-    normalized_file: str | Path,
+def build_xy_from_db(
+    input_db: str | Path,
     tokenizer: VocabTokenizer,
     *,
     context_length: int = DEFAULT_CONTEXT_LENGTH,
@@ -321,42 +315,7 @@ def build_xy_from_file(
     eos_token: str = DEFAULT_EOS_TOKEN,
     newline_token: str = DEFAULT_NEWLINE_TOKEN,
 ) -> tuple[sp.csr_matrix, np.ndarray, dict]:
-    """正規化済み JSON ファイル 1 件から (X, Y, stats) を生成する。"""
-    in_path = Path(normalized_file)
-    with in_path.open(encoding="utf-8") as f:
-        doc = json.load(f)
-    x, y = build_xy_from_document(
-        doc,
-        tokenizer,
-        context_length=context_length,
-        bos_token=bos_token,
-        eos_token=eos_token,
-        newline_token=newline_token,
-    )
-    stats = {
-        "num_documents": 1,
-        "num_sentences": len(doc.get("sentences", [])),
-        "num_samples": int(y.shape[0]),
-        "vocab_size": tokenizer.vocab_size,
-        "context_length": context_length,
-        "x_shape": [int(x.shape[0]), int(x.shape[1])],
-        "x_nnz": int(x.nnz),
-        "y_shape": [int(y.shape[0])],
-    }
-    return x, y, stats
-
-
-def build_xy_from_directory(
-    normalized_dir: str | Path,
-    tokenizer: VocabTokenizer,
-    *,
-    context_length: int = DEFAULT_CONTEXT_LENGTH,
-    bos_token: str = DEFAULT_BOS_TOKEN,
-    eos_token: str = DEFAULT_EOS_TOKEN,
-    newline_token: str = DEFAULT_NEWLINE_TOKEN,
-) -> tuple[sp.csr_matrix, np.ndarray, dict]:
-    """ディレクトリ内の全 *.json から一括で (X, Y, stats) を生成する。"""
-    dir_path = Path(normalized_dir)
+    """SQLite の chABSA 文書 から一括で (X, Y, stats) を生成する。"""
     bos_id = tokenizer.token_to_id(bos_token)
 
     all_windows: list[np.ndarray] = []
@@ -364,9 +323,7 @@ def build_xy_from_directory(
     num_documents = 0
     num_sentences = 0
 
-    for json_path in sorted(dir_path.glob("*.json")):
-        with json_path.open(encoding="utf-8") as f:
-            doc = json.load(f)
+    for doc in iter_documents(input_db):
         body_ids = document_to_body_ids(
             doc,
             tokenizer,
@@ -383,7 +340,7 @@ def build_xy_from_directory(
         all_windows.append(windows)
         all_y.append(y)
         num_documents += 1
-        num_sentences += len(doc.get("sentences", []))
+        num_sentences += len(doc)
 
     if all_windows:
          stacked_windows = np.vstack(all_windows)
@@ -412,7 +369,7 @@ def build_xy_from_directory(
 
 
 def build_and_save_xy(
-    normalized_path: str | Path,
+    input_db: str | Path,
     vocab_file: str | Path,
     out_x_file: str | Path,
     out_y_file: str | Path,
@@ -424,10 +381,10 @@ def build_and_save_xy(
     eos_token: str = DEFAULT_EOS_TOKEN,
     newline_token: str = DEFAULT_NEWLINE_TOKEN,
 ) -> dict:
-    """normalized JSON（ファイルまたはディレクトリ）と vocab から X (.npz) と Y (.npy) を作成して保存する。
+    """SQLiteと vocab から X (.npz) と Y (.npy) を作成して保存する。
 
     Args:
-        normalized_path: 正規化済み JSON ファイルまたはディレクトリのパス
+        input_db: 正規化済み SQLite のパス
         vocab_file: SentencePiece の .vocab ファイル（または .model ファイル）のパス
         out_x_file: X 疎行列の出力ファイルパス (.npz)
         out_y_file: Y 正解ラベル配列の出力ファイルパス (.npy)
@@ -444,7 +401,7 @@ def build_and_save_xy(
     if context_length < 1:
         raise ValueError(f"context_length は 1 以上を指定してください: {context_length}")
 
-    normalized_path = Path(normalized_path)
+    input_db = Path(input_db)
     vocab_file = Path(vocab_file)
     out_x_file = Path(out_x_file)
     out_y_file = Path(out_y_file)
@@ -454,26 +411,14 @@ def build_and_save_xy(
 
     tokenizer = VocabTokenizer(vocab_file, model_file=model_file)
 
-    if normalized_path.is_dir():
-        x, y, stats = build_xy_from_directory(
-            normalized_path,
-            tokenizer,
-            context_length=context_length,
-            bos_token=bos_token,
-            eos_token=eos_token,
-            newline_token=newline_token,
-        )
-    elif normalized_path.is_file():
-        x, y, stats = build_xy_from_file(
-            normalized_path,
-            tokenizer,
-            context_length=context_length,
-            bos_token=bos_token,
-            eos_token=eos_token,
-            newline_token=newline_token,
-        )
-    else:
-        raise FileNotFoundError(f"入力パスが存在しません: {normalized_path}")
+    x, y, stats = build_xy_from_db(
+        input_db,
+        tokenizer,
+        context_length=context_length,
+        bos_token=bos_token,
+        eos_token=eos_token,
+        newline_token=newline_token,
+    )
 
     out_x_file.parent.mkdir(parents=True, exist_ok=True)
     out_y_file.parent.mkdir(parents=True, exist_ok=True)
@@ -495,7 +440,7 @@ def build_and_save_xy(
         "finished_at": finished_at.isoformat(),
         "elapsed_seconds": round(elapsed, 3),
         "input": {
-            "normalized_path": str(normalized_path),
+            "input_db": str(input_db),
             "vocab_file": str(vocab_file),
             "model_file": str(tokenizer.model_file) if tokenizer.model_file else None,
         },

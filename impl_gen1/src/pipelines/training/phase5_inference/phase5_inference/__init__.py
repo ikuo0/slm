@@ -8,7 +8,7 @@ Phase 4 が出力した context.json から、
 
 終了条件:
 - 終了トークン (</s>) が予測された時点 ("eos")
-- または生成された本文文字数が max_chars に達した時点 ("max_chars")
+- または生成されたトークン数が max_tokens に達した時点 ("max_tokens")
 
 サンプリング方式:
 - "greedy": 常に最大確率の単語を選択
@@ -44,7 +44,7 @@ from weighted_onehot import (  # noqa: E402
 
 __all__ = [
     "DEFAULT_NUM_DOCUMENTS",
-    "DEFAULT_MAX_CHARS",
+    "DEFAULT_MAX_TOKENS",
     "DEFAULT_SAMPLING_MODE",
     "DEFAULT_PROB_POWER",
     "load_context",
@@ -57,7 +57,7 @@ __all__ = [
 ]
 
 DEFAULT_NUM_DOCUMENTS = 10
-DEFAULT_MAX_CHARS = 1000
+DEFAULT_MAX_TOKENS = 1000
 DEFAULT_SAMPLING_MODE = "random"
 DEFAULT_PROB_POWER = 2.0
 
@@ -199,7 +199,7 @@ def generate_single_document(
     model: tf.keras.Model,
     tokenizer: VocabTokenizer,
     *,
-    max_chars: int = DEFAULT_MAX_CHARS,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
     sampling_mode: str = DEFAULT_SAMPLING_MODE,
     prob_power: float = DEFAULT_PROB_POWER,
     context_length: int = DEFAULT_CONTEXT_LENGTH,
@@ -208,7 +208,9 @@ def generate_single_document(
     newline_token: str = DEFAULT_NEWLINE_TOKEN,
     rng: np.random.Generator | None = None,
 ) -> dict:
-    """先頭 context_length 個の <s> から開始し、</s> が出現するか max_chars に達するまで1文書を生成する。"""
+    """先頭 context_length 個の <s> から開始し、</s> が出現するか max_tokens に達するまで1文書を生成する。"""
+    if max_tokens < 1:
+        raise ValueError("max_tokens は1以上を指定してください")
     vocab_size = tokenizer.vocab_size
     bos_id = tokenizer.token_to_id(bos_token)
     eos_id = tokenizer.token_to_id(eos_token)
@@ -229,12 +231,10 @@ def generate_single_document(
     generated_ids: list[int] = []
     generated_pieces: list[str] = []
     num_chars = 0
-    stopped_reason = "max_chars"
+    stopped_reason = "max_tokens"
 
-    # <n> ばかり連続生成された場合の無限ループ防止上限
-    max_step_limit = max(max_chars * 4, 200)
-
-    for _ in range(max_step_limit):
+    # 改行記号も1トークンとして数える。先頭パディングと EOS は含めない。
+    for _ in range(max_tokens):
         x_buf.fill(0.0)
         np.add.at(x_buf[0], window, weights)
 
@@ -265,12 +265,6 @@ def generate_single_document(
         window[:-1] = window[1:]
         window[-1] = next_id
 
-        if num_chars >= max_chars:
-            stopped_reason = "max_chars"
-            break
-    else:
-        stopped_reason = "max_steps"
-
     # <n> を実際の改行 \n に変換したテキストと、そのままの raw_text を組み立てる
     raw_parts: list[str] = []
     text_parts: list[str] = []
@@ -299,7 +293,7 @@ def generate_single_document(
 
 
 def format_readable_text(documents: list[dict], params: dict | None = None) -> str:
-    """目視確認用のプレーンテキスト（# {生成番号} {簡単な推定情報}\\n{生成文章}\\n\\n）を組み立てる。"""
+    """目視確認用のプレーンテキスト（SAMPLE番号とEOS到達状況、推定情報\\n{生成文章}\\n\\n）を組み立てる。"""
     blocks: list[str] = []
     mode_info = ""
     if params:
@@ -310,8 +304,9 @@ def format_readable_text(documents: list[dict], params: dict | None = None) -> s
             mode_info = f", mode={mode}"
 
     for doc in documents:
+        suffix = "" if doc["stopped_reason"] == "eos" else "(not eos)"
         header = (
-            f"# {doc['document_id']} "
+            f"SAMPLE{doc['document_id']}{suffix}: "
             f"[stopped={doc['stopped_reason']}, "
             f"chars={doc['num_chars']}, "
             f"sentences={doc['num_sentences']}, "
@@ -331,7 +326,7 @@ def run_phase5_inference(
     *,
     out_readable_file: str | Path | None = None,
     num_documents: int = DEFAULT_NUM_DOCUMENTS,
-    max_chars: int = DEFAULT_MAX_CHARS,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
     sampling_mode: str = DEFAULT_SAMPLING_MODE,
     prob_power: float = DEFAULT_PROB_POWER,
     seed: int = 42,
@@ -352,7 +347,7 @@ def run_phase5_inference(
         out_context_file: context.json の出力ファイルパス (JSON)
         out_readable_file: 目視確認用のプレーンテキスト出力ファイルパス (任意)
         num_documents: 生成する文章（文書）の本数 (default: 10)
-        max_chars: 1文書あたりの最大文字数 (</s> が現れなくても打ち切る上限、default: 1000)
+        max_tokens: 1文書あたりの最大生成トークン数 (</s> が現れなくても打ち切る上限、default: 1000)
         sampling_mode: "random" または "greedy" (default: "random")
         prob_power: random 時に確率を何乗してから正規化するか (default: 2.0)
         seed: 乱数シード (default: 42)
@@ -369,8 +364,8 @@ def run_phase5_inference(
     """
     if num_documents < 1:
         raise ValueError(f"num_documents は 1 以上を指定してください: {num_documents}")
-    if max_chars < 1:
-        raise ValueError(f"max_chars は 1 以上を指定してください: {max_chars}")
+    if max_tokens < 1:
+        raise ValueError(f"max_tokens は 1 以上を指定してください: {max_tokens}")
     if sampling_mode not in ("random", "greedy"):
         raise ValueError(f"sampling_mode は 'random' または 'greedy' を指定してください: {sampling_mode}")
     if prob_power <= 0.0:
@@ -412,7 +407,7 @@ def run_phase5_inference(
         doc_res = generate_single_document(
             model,
             tokenizer,
-            max_chars=max_chars,
+            max_tokens=max_tokens,
             sampling_mode=sampling_mode,
             prob_power=prob_power,
             context_length=resolved_context_length,
@@ -440,7 +435,7 @@ def run_phase5_inference(
     finished_at = datetime.now(timezone.utc)
 
     eos_count = sum(1 for d in documents if d["stopped_reason"] == "eos")
-    max_chars_count = sum(1 for d in documents if d["stopped_reason"] == "max_chars")
+    max_tokens_count = sum(1 for d in documents if d["stopped_reason"] == "max_tokens")
     avg_chars = sum(d["num_chars"] for d in documents) / len(documents)
     avg_tokens = sum(d["num_tokens"] for d in documents) / len(documents)
     avg_sentences = sum(d["num_sentences"] for d in documents) / len(documents)
@@ -449,7 +444,7 @@ def run_phase5_inference(
     stats = {
         "num_documents": len(documents),
         "eos_stopped_count": eos_count,
-        "max_chars_stopped_count": max_chars_count,
+        "max_tokens_stopped_count": max_tokens_count,
         "avg_chars": round(avg_chars, 2),
         "avg_tokens": round(avg_tokens, 2),
         "avg_sentences": round(avg_sentences, 2),
@@ -464,7 +459,7 @@ def run_phase5_inference(
 
     params_dict = {
         "num_documents": num_documents,
-        "max_chars": max_chars,
+        "max_tokens": max_tokens,
         "sampling_mode": sampling_mode,
         "prob_power": prob_power,
         "seed": seed,

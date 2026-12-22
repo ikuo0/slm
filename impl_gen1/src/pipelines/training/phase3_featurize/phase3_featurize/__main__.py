@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="phase3_featurize",
         description=(
-            "Phase 2 が出力した context.json から正規化済み JSON ディレクトリと採用語彙ファイルを取得し、"
+            "Phase 2 が出力した context.json から入力 SQLiteと採用語彙ファイルを取得し、"
             "重み付き One-Hot 特徴量 X (.npz) と正解ラベル Y (.npy) を作成して context.json を出力する"
         ),
     )
@@ -74,9 +74,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # 任意の上書きオプション (通常は context.json から自動解決)
     parser.add_argument(
-        "--normalized-directory",
+        "--input-db",
         default=None,
-        help="正規化済み JSON ディレクトリを明示的に上書き指定する場合のパス (省略時は context.json から取得)",
+        help="入力 SQLiteを明示的に上書き指定する場合のパス (省略時は context.json から取得)",
     )
     parser.add_argument(
         "--vocab-file",
@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         bos_token=args.bos_token,
         eos_token=args.eos_token,
         newline_token=args.newline_token,
-        normalized_directory=args.normalized_directory,
+        input_db=args.input_db,
         vocab_file=args.vocab_file,
         model_file=args.model_file,
     )

@@ -3,9 +3,9 @@ SR = System Requirement
 
 - ルール
   - 各 SR 単位で features に実装
-  - 各 SR 及び F999 は context.yaml でデータを引き継いで処理をする
-    - SR1000 -> SR1100 に context.yaml を引き継ぐ
-    - SR1000 -> SR1000.F001 に context.yaml を引き継ぐ
+  - 各 SR 及び F999 は context.json でデータを引き継いで処理をする
+    - SR1000 -> SR1100 に context.json を引き継ぐ
+    - SR1000 -> SR1000.F001 に context.json を引き継ぐ
     - こういった形式でデータの引き継ぎを行う
   - 前2桁でカテゴリとする
     - 後半2桁は予備番号
@@ -28,11 +28,12 @@ SR = System Requirement
 
 
 - pipeline
-  - phase1
-    - 前処理
+  - 入力は impl_preprocessing の texts.sqlite3（chabsa_data の normalized）
   - phase2
     - トークン化
   - phase3
     - 特徴化
   - phase4
     - モデル学習
+  - phase5
+    - 推論・文章生成

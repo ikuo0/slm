@@ -1,9 +1,9 @@
 """Phase 3 特徴化パイプライン（重み付き One-Hot 特徴量 X と正解トークン ID Y の作成）。
 
 Phase 2 が出力した context.json を元に、
-- Phase 1 の正規化済み JSON ディレクトリ (normalized_directory)
+- Phase 2 の入力 SQLite (input_db)
 - Phase 2 で選定された最良語彙ファイル (vocab_file) およびモデルファイル (model_file)
-を取得し、ディレクトリ内の全 *.json を列挙して重み付き One-Hot 特徴量 X (.npz) と
+を取得し、SQLite から文書を読み込み、重み付き One-Hot 特徴量 X (.npz) と
 正解ラベル Y (.npy) を生成し、metadata.json と次フェーズ用の context.json を出力する。
 """
 
@@ -35,7 +35,6 @@ __all__ = [
     "DEFAULT_NEWLINE_TOKEN",
     "load_context",
     "save_context",
-    "resolve_phase1_normalized_directory",
     "resolve_phase2_vocab_and_model",
     "run_phase3_featurize",
 ]
@@ -55,30 +54,6 @@ def save_context(context: dict, out_context_file: str | Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as f:
         json.dump(context, f, ensure_ascii=False, indent=2)
-
-
-def resolve_phase1_normalized_directory(context: dict) -> Path:
-    """context.json から Phase 1 の正規化済み JSON ディレクトリ (normalized_directory) を取得する。"""
-    phase1 = context.get("phase1_preprocess", {})
-    if isinstance(phase1, dict):
-        if phase1.get("normalized_directory"):
-            return Path(phase1["normalized_directory"])
-        meta_path_str = phase1.get("meta_file") or phase1.get("metadata")
-        if meta_path_str:
-            meta_path = Path(meta_path_str)
-            with meta_path.open(encoding="utf-8") as f:
-                meta = json.load(f)
-            norm_dir = meta.get("outputs", {}).get("normalized_directory")
-            if norm_dir:
-                return Path(norm_dir)
-
-    phase2 = context.get("phase2_tokenize", {})
-    if isinstance(phase2, dict) and phase2.get("input_directory"):
-        return Path(phase2["input_directory"])
-
-    raise ValueError(
-        "context.json 内に phase1_preprocess の normalized_directory パスが見つかりません"
-    )
 
 
 def resolve_phase2_vocab_and_model(context: dict) -> tuple[Path, Path | None]:
@@ -115,7 +90,7 @@ def run_phase3_featurize(
     bos_token: str = DEFAULT_BOS_TOKEN,
     eos_token: str = DEFAULT_EOS_TOKEN,
     newline_token: str = DEFAULT_NEWLINE_TOKEN,
-    normalized_directory: str | Path | None = None,
+    input_db: str | Path | None = None,
     vocab_file: str | Path | None = None,
     model_file: str | Path | None = None,
 ) -> dict:
@@ -131,7 +106,7 @@ def run_phase3_featurize(
         bos_token: 文書先頭パディング用の開始トークン (default: <s>)
         eos_token: 文書末尾の終了トークン (default: </s>)
         newline_token: 文区切りトークン (default: <n>)
-        normalized_directory: 明示的に正規化済み JSON ディレクトリを上書き指定する場合のパス (任意)
+        input_db: 明示的にSQLiteを上書き指定する場合のパス (任意)
         vocab_file: 明示的に .vocab ファイルを上書き指定する場合のパス (任意)
         model_file: 明示的に .model ファイルを上書き指定する場合のパス (任意)
 
@@ -141,11 +116,10 @@ def run_phase3_featurize(
     input_context_file = Path(input_context_file)
     context = load_context(input_context_file)
 
-    resolved_norm_dir = (
-        Path(normalized_directory)
-        if normalized_directory is not None
-        else resolve_phase1_normalized_directory(context)
-    )
+    db = input_db or context["phase2_tokenize"].get("input_db")
+    if not db:
+        raise ValueError("SQLite のパスがありません。--input-db を指定してください")
+    resolved_db = Path(db).resolve()
 
     if vocab_file is not None:
         resolved_vocab_file = Path(vocab_file)
@@ -159,9 +133,9 @@ def run_phase3_featurize(
     out_meta_file = Path(out_meta_file)
     out_context_file = Path(out_context_file)
 
-    # weighted_onehot でディレクトリ内の *.json を列挙して X (.npz), Y (.npy) を作成
+    # weighted_onehot でSQLite から X (.npz), Y (.npy) を作成
     metadata = build_and_save_xy(
-        resolved_norm_dir,
+        resolved_db,
         resolved_vocab_file,
         out_x_file,
         out_y_file,
@@ -181,10 +155,10 @@ def run_phase3_featurize(
     with out_meta_file.open("w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=False, indent=2)
 
-    # 次フェーズ用の context.json を出力（Phase 1, Phase 2 の情報を保持しつつ追記）
+    # 次フェーズ用の context.json を出力（Phase 2 の情報を保持しつつ追記）
     phase3_context = {
         "input_context_file": str(input_context_file),
-        "normalized_directory": str(resolved_norm_dir),
+        "input_db": str(resolved_db),
         "vocab_file": str(resolved_vocab_file),
         "model_file": str(resolved_model_file) if resolved_model_file else None,
         "x_file": str(out_x_file),

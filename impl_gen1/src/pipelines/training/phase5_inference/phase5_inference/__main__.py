@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from . import (
-    DEFAULT_MAX_CHARS,
+    DEFAULT_MAX_TOKENS,
     DEFAULT_NUM_DOCUMENTS,
     DEFAULT_PROB_POWER,
     DEFAULT_SAMPLING_MODE,
@@ -59,10 +59,10 @@ def main(argv: list[str] | None = None) -> int:
         help="生成する文章（文書）の本数 (default: %(default)s)",
     )
     parser.add_argument(
-        "--max-chars",
+        "--max-tokens",
         type=int,
-        default=DEFAULT_MAX_CHARS,
-        help="1文書あたりの最大文字数 (</s> が現れなくても打ち切る上限、default: %(default)s)",
+        default=DEFAULT_MAX_TOKENS,
+        help="1文書あたりの最大生成トークン数 (</s> が現れなくても打ち切る上限、default: %(default)s)",
     )
     parser.add_argument(
         "--sampling-mode",
@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         args.out_context_file,
         out_readable_file=args.out_readable_file,
         num_documents=args.num_documents,
-        max_chars=args.max_chars,
+        max_tokens=args.max_tokens,
         sampling_mode=args.sampling_mode,
         prob_power=args.prob_power,
         seed=args.seed,
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     stats = metadata["stats"]
     print(
         f"phase5_inference completed: {stats['num_documents']} docs generated "
-        f"(eos={stats['eos_stopped_count']}, max_chars={stats['max_chars_stopped_count']}, "
+        f"(eos={stats['eos_stopped_count']}, max_tokens={stats['max_tokens_stopped_count']}, "
         f"avg_chars={stats['avg_chars']}, avg_sentences={stats['avg_sentences']}, "
         f"peak_rss={stats['peak_rss_mb']}MB, {metadata['elapsed_seconds']}s)"
     )
@@ -143,7 +143,7 @@ python -m phase5_inference \
   --out-meta-file=/tmp/job_gen1_1234/phase5_inference/metadata.json \
   --out-context-file=/tmp/job_gen1_1234/phase5_inference/context.json \
   --num-documents=10 \
-  --max-chars=1000 \
+  --max-tokens=1000 \
   --sampling-mode=random \
   --prob-power=2.0
 
@@ -156,7 +156,7 @@ python -m phase5_inference \
   --out-meta-file=/tmp/job_gen1_1234/phase5_inference/metadata_p1.json \
   --out-context-file=/tmp/job_gen1_1234/phase5_inference/context.json \
   --num-documents=10 \
-  --max-chars=1000 \
+  --max-tokens=1000 \
   --sampling-mode=random \
   --prob-power=1.0
 
@@ -169,6 +169,6 @@ python -m phase5_inference \
   --out-meta-file=/tmp/job_gen1_1234/phase5_inference/metadata_greedy.json \
   --out-context-file=/tmp/job_gen1_1234/phase5_inference/context.json \
   --num-documents=1 \
-  --max-chars=1000 \
+  --max-tokens=1000 \
   --sampling-mode=greedy
 """

@@ -19,16 +19,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="phase2_tokenize",
         description=(
-            "Phase 1 が出力した context.json を元にコーパスを作成し、"
+            "正規化済み SQLite を元にコーパスを作成し、"
             "vocab_size をべき乗で増やしながら SentencePiece 学習・トークン化・レポート作成を行い、"
             "単語数適切指数が最大のものを採用して context.json に出力する"
         ),
     )
     # 入出力指定
     parser.add_argument(
-        "--input-context-file",
+        "--input-db",
         required=True,
-        help="Phase 1 が出力した context.json のファイルパス (例: /tmp/job_gen1_1234/phase1_preprocess/context.json)",
+        help="正規化済み SQLite のファイルパス (例: _data/impl_preprocessing/texts.sqlite3)",
     )
     parser.add_argument(
         "--out-directory",
@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     user_defined_symbols = [s for s in args.user_defined_symbols.split(",") if s]
 
     metadata = run_phase2_tokenize(
-        args.input_context_file,
+        args.input_db,
         args.out_directory,
         args.out_meta_file,
         args.out_context_file,
@@ -190,7 +190,7 @@ if __name__ == "__main__":
 # 実行例 (job_id=job_gen1_1234)
 PYTHONPATH=impl_gen1/src/pipelines/training/phase2_tokenize \
 python -m phase2_tokenize \
-  --input-context-file=/tmp/job_gen1_1234/phase1_preprocess/context.json \
+  --input-db=_data/impl_preprocessing/texts.sqlite3 \
   --out-directory=/tmp/job_gen1_1234/phase2_tokenize \
   --out-meta-file=/tmp/job_gen1_1234/phase2_tokenize/metadata.json \
   --out-context-file=/tmp/job_gen1_1234/phase2_tokenize/context.json \

@@ -1,6 +1,6 @@
 """Phase 2 トークン化パイプライン（コーパス作成・SentencePiece 語彙サイズ探索＆トークン化）。
 
-Phase 1 が出力した context.json を元に正規化済み JSON ディレクトリを取得し、
+impl_preprocessing の SQLite から正規化済み文書を取得し、
 1. コーパス作成（バルク化: 1文書を <s>...</s> で囲み、<n>\\n 区切りで 1文 = 1行 として出力）(chabsa_corpus)
 2. 初期値 (vocab_size_start) から指数 (vocab_size_exponent) のべき乗で vocab_size を増やしながら
    SentencePiece 学習・トークン化・レポート作成 (report_{vocab_size}.json) を繰り返す
@@ -43,21 +43,11 @@ __all__ = [
     "DEFAULT_BOS_TOKEN",
     "DEFAULT_EOS_TOKEN",
     "DEFAULT_NEWLINE_TOKEN",
-    "load_context",
     "save_context",
-    "resolve_phase1_normalized_directory",
     "compute_appropriateness_score",
     "evaluate_vocab_trial",
     "run_phase2_tokenize",
 ]
-
-
-def load_context(context_file: str | Path) -> dict:
-    """context.json を読み込んで辞書として返す。"""
-    path = Path(context_file)
-    with path.open(encoding="utf-8") as f:
-        data = json.load(f)
-    return dict(data) if isinstance(data, dict) else {}
 
 
 def save_context(context: dict, out_context_file: str | Path) -> None:
@@ -66,25 +56,6 @@ def save_context(context: dict, out_context_file: str | Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as f:
         json.dump(context, f, ensure_ascii=False, indent=2)
-
-
-def resolve_phase1_normalized_directory(context: dict) -> Path:
-    """Phase 1 の context 情報から正規化済み JSON ディレクトリのパスを解決する。"""
-    phase1 = context.get("phase1_preprocess", {})
-    if isinstance(phase1, dict):
-        if "normalized_directory" in phase1 and phase1["normalized_directory"]:
-            return Path(phase1["normalized_directory"])
-        meta_path_str = phase1.get("meta_file") or phase1.get("metadata")
-        if meta_path_str:
-            meta_path = Path(meta_path_str)
-            with meta_path.open(encoding="utf-8") as f:
-                meta = json.load(f)
-            norm_dir = meta.get("outputs", {}).get("normalized_directory")
-            if norm_dir:
-                return Path(norm_dir)
-    raise ValueError(
-        "context.json 内に phase1_preprocess の normalized_directory パスが見つかりません"
-    )
 
 
 def _merge_user_defined_symbols(
@@ -291,7 +262,7 @@ def evaluate_vocab_trial(
 
 
 def run_phase2_tokenize(
-    input_context_file: str | Path,
+    input_db: str | Path,
     out_directory: str | Path,
     out_meta_file: str | Path,
     out_context_file: str | Path,
@@ -312,10 +283,10 @@ def run_phase2_tokenize(
     add_bos: bool = False,
     add_eos: bool = False,
 ) -> dict:
-    """Phase 1 の context.json を元にコーパス作成と vocab_size べき乗探索を実行し、最良モデルを選定して context.json を出力する。
+    """正規化済み SQLite を元にコーパス作成と vocab_size べき乗探索を実行し、最良モデルを選定して context.json を出力する。
 
     Args:
-        input_context_file: Phase 1 が出力した context.json のファイルパス
+        input_db: 正規化済み SQLite のファイルパス
         out_directory: Phase 2 の作業・出力ベースディレクトリ ({out_directory}/vocab{size}/ に各試行を出力)
         out_meta_file: パイプライン全体のメタデータ出力ファイルパス (JSON)
         out_context_file: Phase 3 へパスを引き継ぐ context.json の出力ファイルパス
@@ -345,9 +316,8 @@ def run_phase2_tokenize(
             f"vocab_size_exponent は 1.0 より大きい値を指定してください: {vocab_size_exponent}"
         )
 
-    input_context_file = Path(input_context_file)
-    context = load_context(input_context_file)
-    input_directory = resolve_phase1_normalized_directory(context)
+    input_db = Path(input_db).resolve()
+    context = {}
 
     out_directory = Path(out_directory)
     out_corpus_path = (
@@ -363,7 +333,7 @@ def run_phase2_tokenize(
     corpus_started_at = datetime.now(timezone.utc)
     corpus_start = time.perf_counter()
     corpus_stats = build_corpus(
-        input_directory,
+        input_db,
         out_corpus_path,
         newline_token=newline_token,
         bos_token=bos_token,
@@ -385,7 +355,7 @@ def run_phase2_tokenize(
         "finished_at": corpus_finished_at.isoformat(),
         "elapsed_seconds": round(corpus_elapsed, 3),
         "input": {
-            "input_directory": str(input_directory),
+            "input_db": str(input_db),
         },
         "outputs": {
             "corpus_file": str(out_corpus_path),
@@ -548,8 +518,7 @@ def run_phase2_tokenize(
         "finished_at": total_finished_at.isoformat(),
         "elapsed_seconds": round(total_elapsed, 3),
         "input": {
-            "input_context_file": str(input_context_file),
-            "input_directory": str(input_directory),
+            "input_db": str(input_db),
         },
         "outputs": outputs_dict,
         "params": {
@@ -599,8 +568,7 @@ def run_phase2_tokenize(
 
     # Phase 3 用の context.json を出力（各 vocab{size} ディレクトリと、採用された代表パスを保存）
     phase2_context = {
-        "input_context_file": str(input_context_file),
-        "input_directory": str(input_directory),
+        "input_db": str(input_db),
         "out_directory": str(out_directory),
         "corpus_file": str(out_corpus_path),
         "vocab_directories": vocab_directories,

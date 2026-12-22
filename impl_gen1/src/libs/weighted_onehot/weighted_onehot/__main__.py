@@ -18,14 +18,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="weighted_onehot",
         description=(
-            "normalized JSON と SentencePiece vocab から重み付き One-Hot 特徴量 X (.npz) と "
+            "正規化済み SQLite と SentencePiece vocab から重み付き One-Hot 特徴量 X (.npz) と "
             "正解トークン ID Y (.npy) を生成する"
         ),
     )
     parser.add_argument(
-        "--normalized-file",
+        "--input-db",
         required=True,
-        help="正規化済み simplified JSON ファイル、または JSON が格納されたディレクトリのパス",
+        help="impl_preprocessing の texts.sqlite3",
     )
     parser.add_argument(
         "--vocab-file",
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     metadata = build_and_save_xy(
-        args.normalized_file,
+        args.input_db,
         args.vocab_file,
         args.out_x_file,
         args.out_y_file,
@@ -104,11 +104,11 @@ if __name__ == "__main__":
 # 実行例 (job_id=job_gen1_1234)
 PYTHONPATH=impl_gen1/src/libs/weighted_onehot \
 python -m weighted_onehot \
-  --normalized-file=/tmp/job_gen1_1234/phase1_preprocess/normalized \
+  --input-db=_data/impl_preprocessing/texts.sqlite3 \
   --vocab-file=/tmp/job_gen1_1234/phase2_tokenize/vocab2344/sp.vocab \
-  --out-x-file=/tmp/job_gen1_1234/phase3_features/x.npz \
-  --out-y-file=/tmp/job_gen1_1234/phase3_features/y.npy \
-  --out-meta-file=/tmp/job_gen1_1234/phase3_features/metadata.json \
+  --out-x-file=/tmp/job_gen1_1234/phase3_featurize/x.npz \
+  --out-y-file=/tmp/job_gen1_1234/phase3_featurize/y.npy \
+  --out-meta-file=/tmp/job_gen1_1234/phase3_featurize/metadata.json \
   --context-length=32
 """
 

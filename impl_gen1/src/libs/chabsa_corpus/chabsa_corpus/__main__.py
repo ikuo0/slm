@@ -15,14 +15,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="chabsa_corpus",
         description=(
-            "chABSA simplified 形式の JSON から SentencePiece 用コーパスを生成する "
+            "正規化済み SQLite から SentencePiece 用コーパスを生成する "
             "(1文書を <s>...</s> で囲み、<n>\\n 区切りで 1文 = 1行 として出力)"
         ),
     )
     parser.add_argument(
-        "--json-dir",
+        "--input-db",
         required=True,
-        help="simplified 形式の JSON が置かれたディレクトリ (*.json を列挙する)",
+        help="impl_preprocessing の texts.sqlite3",
     )
     parser.add_argument(
         "--out-corpus-file",
@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     stats = build_corpus(
-        args.json_dir,
+        args.input_db,
         args.out_corpus_file,
         newline_token=args.newline_token,
         bos_token=args.bos_token,

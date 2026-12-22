@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# impl_gen1 全フェーズ一括実行バッチ (phase1_preprocess 〜 phase5_inference)
+# impl_gen1 全フェーズ一括実行バッチ (phase2_tokenize 〜 phase5_inference)
 # どのカレントディレクトリからでもファイルを直接指定して実行可能:
 #   bash /workspaces/slm/impl_gen1/src/batches/run_all.sh
 #   bash impl_gen1/src/batches/run_all.sh
@@ -24,31 +24,21 @@ fi
 # ジョブIDと出力ベースディレクトリ (第1引数または環境変数 JOB_ID で上書き可能)
 JOB_ID="${1:-${JOB_ID:-job_gen1_1234}}"
 JOB_DIR="/tmp/${JOB_ID}"
-ORIGIN_DIR="${REPO_ROOT}/samples/chabsa_data/data"
+INPUT_DB="${INPUT_DB:-${REPO_ROOT}/_data/impl_preprocessing/texts.sqlite3}"
 
 echo "============================================================"
 echo "[impl_gen1] Starting full pipeline"
 echo "  GEN_DIR    : ${GEN_DIR}"
-echo "  ORIGIN_DIR : ${ORIGIN_DIR}"
+echo "  INPUT_DB : ${INPUT_DB}"
 echo "  JOB_DIR    : ${JOB_DIR}"
 echo "  PYTHON_BIN : ${PYTHON_BIN}"
 echo "============================================================"
-
-# Phase 1: 前処理（データ簡素化・正規化）
-echo "[Phase 1/5] phase1_preprocess ..."
-PYTHONPATH="${PIPELINES_DIR}/phase1_preprocess" \
-"${PYTHON_BIN}" -m phase1_preprocess \
-  --input-directory="${ORIGIN_DIR}" \
-  --out-slim-directory="${JOB_DIR}/phase1_preprocess/slim" \
-  --out-normalized-directory="${JOB_DIR}/phase1_preprocess/normalized" \
-  --out-meta-file="${JOB_DIR}/phase1_preprocess/metadata.json" \
-  --out-context-file="${JOB_DIR}/phase1_preprocess/context.json"
 
 # Phase 2: トークン化・語彙サイズ探索
 echo "[Phase 2/5] phase2_tokenize ..."
 PYTHONPATH="${PIPELINES_DIR}/phase2_tokenize" \
 "${PYTHON_BIN}" -m phase2_tokenize \
-  --input-context-file="${JOB_DIR}/phase1_preprocess/context.json" \
+  --input-db="${INPUT_DB}" \
   --out-directory="${JOB_DIR}/phase2_tokenize" \
   --out-meta-file="${JOB_DIR}/phase2_tokenize/metadata.json" \
   --out-context-file="${JOB_DIR}/phase2_tokenize/context.json" \
@@ -80,7 +70,7 @@ PYTHONPATH="${PIPELINES_DIR}/phase4_training" \
   --out-model-file="${JOB_DIR}/phase4_training/model.keras" \
   --out-meta-file="${JOB_DIR}/phase4_training/metadata.json" \
   --out-context-file="${JOB_DIR}/phase4_training/context.json" \
-  --epochs=50 \
+  --epochs="${EPOCHS:-100}" \
   --min-delta=0.001 \
   --patience=3
 
@@ -93,8 +83,8 @@ PYTHONPATH="${PIPELINES_DIR}/phase5_inference" \
   --out-readable-file="${JOB_DIR}/phase5_inference/generated_texts.txt" \
   --out-meta-file="${JOB_DIR}/phase5_inference/metadata.json" \
   --out-context-file="${JOB_DIR}/phase5_inference/context.json" \
-  --num-documents=10 \
-  --max-chars=1000 \
+  --num-documents="${NUM_DOCUMENTS:-10}" \
+  --max-tokens="${MAX_TOKENS:-1000}" \
   --sampling-mode=random \
   --prob-power=2.0
 

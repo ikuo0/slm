@@ -22,30 +22,35 @@
     - Xデータ：単語ベクトル（32トークンの重み付き ONE-HOT 総和、語彙サイズ $V$ 次元の CSR 疎行列 `.npz`）
     - Yデータ：次の単語（33単語目の正解トークンID、1次元配列 `.npy`）
 
-## パイプライン実行例 (`phase1_preprocess` 〜 `phase5_inference`)
+## 入力と実行方法
 
-どのディレクトリからでも一括実行できるバッチスクリプトを用意しています：
+`impl_preprocessing` が作成した `_data/impl_preprocessing/texts.sqlite3` を読み取り専用で使う。DB が未作成の場合は、サンプルを用意してリポジトリ直下から `python impl_preprocessing/src/process/setup_text` を実行する。既存の DB に対してこのコマンドを実行すると texts テーブルが再作成される。
+
+- Phase 2 は `texts` から `source_category = 'chabsa_data'` の `normalized` を ID 順に取得し、SentencePiece の語彙を探索する。
+- Phase 3 は Phase 2 の `context.json` から SQLite、語彙、モデルのパスを取得する。DB の1行を1文書、本文の改行を文区切りとし、空行は無視する。入力 DB の変更には `--input-db` を使う。
+- Phase 4 と Phase 5 は従来の工程番号と入出力形式を維持する。学習と推論に元の JSON や正規化済み JSON は不要。
+
+### 一括実行
 
 ```bash
 bash /workspaces/slm/impl_gen1/src/batches/run_all.sh
 ```
 
-個別に実行する場合：
+既定の保存先は `/tmp/job_gen1_1234`。第1引数でジョブ名を、環境変数 `INPUT_DB` で入力 DB を変更できる。短時間の動作確認には次の例を使う。
 
 ```bash
-# Phase 1: 前処理（データ簡素化・正規化）
-PYTHONPATH=impl_gen1/src/pipelines/training/phase1_preprocess \
-python -m phase1_preprocess \
-  --input-directory=samples/chabsa_data/data \
-  --out-slim-directory=/tmp/job_gen1_1234/phase1_preprocess/slim \
-  --out-normalized-directory=/tmp/job_gen1_1234/phase1_preprocess/normalized \
-  --out-meta-file=/tmp/job_gen1_1234/phase1_preprocess/metadata.json \
-  --out-context-file=/tmp/job_gen1_1234/phase1_preprocess/context.json
+EPOCHS=1 NUM_DOCUMENTS=1 MAX_TOKENS=30 bash impl_gen1/src/batches/run_all.sh gen1_check
+```
 
+### 工程別の実行例
+
+リポジトリ直下で実行する。
+
+```bash
 # Phase 2: トークン化・語彙サイズ探索
 PYTHONPATH=impl_gen1/src/pipelines/training/phase2_tokenize \
 python -m phase2_tokenize \
-  --input-context-file=/tmp/job_gen1_1234/phase1_preprocess/context.json \
+  --input-db=_data/impl_preprocessing/texts.sqlite3 \
   --out-directory=/tmp/job_gen1_1234/phase2_tokenize \
   --out-meta-file=/tmp/job_gen1_1234/phase2_tokenize/metadata.json \
   --out-context-file=/tmp/job_gen1_1234/phase2_tokenize/context.json \
@@ -88,24 +93,13 @@ python -m phase5_inference \
   --out-meta-file=/tmp/job_gen1_1234/phase5_inference/metadata.json \
   --out-context-file=/tmp/job_gen1_1234/phase5_inference/context.json \
   --num-documents=10 \
-  --max-chars=1000 \
+  --max-tokens=1000 \
   --sampling-mode=random \
   --prob-power=2.0
 ```
 
-## chABSA ダウンロードコマンド
-※ 注意点
-- `unzip` はパイプ（標準入力）から展開できないため、一度ファイルに保存してから展開する
-- 本家リポジトリ（chakki-works/chABSA-dataset）の ZIP にはデータ本体が含まれず、公式配布元の S3 も閉鎖済みのため、データ入りミラーの `sinjorjob/chABSA-dataset` を使用する
+### 生成結果の見方
 
-```bash
-# 保存先ディレクトリを作成
-mkdir -p samples/chabsa_data/data
+1文書の生成上限は `--max-tokens 1000`（バッチの環境変数は `MAX_TOKENS`）。改行記号 `<n>` は1トークンとして数え、先頭の `<s>` と終了記号 `</s>` は除く。
 
-# ZIP を一時ファイルに保存し、data/chABSA 配下の JSON のみ抽出してフラットに展開
-curl -L -o /tmp/chABSA-dataset.zip https://github.com/sinjorjob/chABSA-dataset/archive/refs/heads/master.zip
-unzip -j -o /tmp/chABSA-dataset.zip "chABSA-dataset-master/data/chABSA/*.json" -d ./samples/chabsa_data/data/
-rm /tmp/chABSA-dataset.zip
-
-find samples/chabsa_data/data -maxdepth 1 -type f -name '*.json' | wc -l
-```
+`phase5_inference/generated_texts.txt` では、EOS で終了した文書に `SAMPLE1:`、生成トークン数の上限で終了した文書に `SAMPLE2(not eos):` のような見出しを付ける。番号は生成順で、詳しい終了理由は `stopped` に表示する。
