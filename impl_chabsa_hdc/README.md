@@ -38,7 +38,7 @@ SR1100、SR8000、`run_all.sh`、`libs.features` で指定できる。
 
 | オプション | 既定値 | 意味 |
 | --- | ---: | --- |
-| `--hdc-dim` | 1000 | HDC ベクトルの次元数（0で無効、負数は不可） |
+| `--hdc-dim` | 0 | HDC ベクトルの次元数（0で無効、負数は不可） |
 | `--hdc-context-length` | 1000 | HDC に保持する直近のトークン数（1以上の整数） |
 | `--seed` | 42 | HDC のランダムベクトルを作る乱数シード |
 
@@ -63,7 +63,7 @@ python -m pipelines.SR2000 \
 
 ## 隠れ層の正規化と Dropout
 
-SR8000、SR2000、`run_all.sh`、`libs.model train` で `--learn-options="LayerNormalization,Dropout=0.1"` を指定すると、各隠れ層の活性化後に LayerNormalization、Dropout の順で適用する。片方だけの指定も可能。大文字・小文字は区別しない。省略時は両方無効で、`Dropout` のみの指定は率0.1、数値指定は0以上1未満（0で無効）。再開時は保存済みモデルの構成を使う。
+SR8000、SR2000、`run_all.sh`、`libs.model train` で `--learn-options="LayerNormalization,Dropout=0.1"` を指定すると、各隠れ層の活性化後に LayerNormalization、Dropout の順で適用する。片方だけの指定も可能。大文字・小文字は区別しない。省略時は LayerNormalization のみ有効。`--learn-options none` で両方無効。`Dropout` のみの指定は率0.1、数値指定は0以上1未満（0で無効）。再開時は保存済みモデルの構成を使う。
 
 [hdc0 の学習精度比較（全16条件）](training_test.md)
 
@@ -73,10 +73,10 @@ SR2000、SR8000、`run_all.sh`、`libs.model train` で指定できる。
 
 | オプション | 既定値 | 意味 |
 | --- | ---: | --- |
-| `--epochs` | 5 | 最大エポック数 |
-| `--batch-size` | 256 | 1回の重み更新に使うサンプル数（1以上の整数） |
-| `--min-delta` | 0.001 | 学習 loss の改善幅の閾値（0以上の有限値） |
-| `--patience` | 3 | 改善幅が閾値を下回ったときに停止する連続回数（1以上の整数） |
+| `--epochs` | 100 | 最大エポック数 |
+| `--batch-size` | 4096 | 1回の重み更新に使うサンプル数（1以上の整数） |
+| `--min-delta` | 0.0001 | 学習 loss の改善幅の閾値（0以上の有限値） |
+| `--patience` | 10 | 改善幅が閾値を下回ったときに停止する連続回数（1以上の整数） |
 
 2エポック目から「前回の学習 loss − 今回の学習 loss」を計算する。改善幅が閾値未満なら連続回数を1増やし、閾値以上なら0に戻す。連続回数が `--patience` に達すると学習を終了する。
 
@@ -99,7 +99,7 @@ python -m libs.model predict --input-sp "$d/SR1000/tokenizer.model" \
 
 - 文書内の改行を `<n>` とし、文末尾の EOS も予測対象に含める。正解は SentencePiece の1トークンで、複数文字になる場合がある。
 - 直近32個は左側を EOS で埋める。語彙数と同じ数の列を用意し、各トークン ID の列に重みを加算する。同一 ID が複数回現れた場合はその重みを合計する。距離 d は直前を1とし、inverse は 1/d、exp は exp(-(d-1)/8)、log は 1/log2(d+1) を使う。
-- HDC は各 ID に固定の ±1 のベクトル（既定1000次元）を割り当てる。既定では直近1000個の実トークンを距離に応じて巡回シフトして足し、符号を取る。左パディングは含めない。文書ごとに状態を初期化する。
+- HDC は各 ID に固定の ±1 のベクトル（既定0次元で無効）を割り当てる。既定では直近1000個の実トークンを距離に応じて巡回シフトして足し、符号を取る。左パディングは含めない。文書ごとに状態を初期化する。
 - 入力は語彙数 + HDC 次元数（語彙4096、HDC 4000なら8096次元）、隠れ層は既定で256ユニットの ReLU が2層、出力は語彙数の softmax を使う。CSR から1バッチずつ密行列に変換する。HDC 部分は非ゼロが多く、全件学習には数GBのメモリが必要。
 
 単体 CLI は `python -m libs.tokenize_text --help`、`python -m libs.features --help`、`python -m libs.model train --help` で確認できる。保存先ディレクトリは事前に作成する。

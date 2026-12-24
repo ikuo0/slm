@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 import sentencepiece as sp
 from scipy import sparse
-from libs.model import predict
+from libs.model import DEFAULT_BATCH_SIZE, predict
 
 from pipelines import SR0000, SR1000, SR1100, SR8000, SR8100
 from pipelines.common import main
@@ -73,6 +73,9 @@ class PipelineTest(unittest.TestCase):
             # 学習を省いて SR8000 の呼び出し順と記録だけを確認する。
             with patch("pipelines.SR8000.execute") as execute:
                 main("SR8000", SR8000.run, start)
+                args = execute.call_args.args[2]
+                self.assertEqual(args.hdc_dim, 0)
+                self.assertEqual(args.batch_size or DEFAULT_BATCH_SIZE, 4096)
                 self.assertEqual(
                     [call.args[0] for call in execute.call_args_list],
                     ["SR0000", "SR1000", "SR1100", "SR2000"],

@@ -38,6 +38,7 @@ python -m pipelines.SR8000 \
   --output-directory "$PWD/impl_chabsa_hdc/_data/training_test/hdc0/A" \
   --hdc-dim 0 --vocab-size 4096 --weight inverse \
   --hidden-param 256,relu --hidden-param 256,relu \
+  --learn-options none \
   --batch-size 4096 --epochs 100 \
   --min-delta 0.0001 --patience 10
 ```
@@ -50,6 +51,7 @@ python -m pipelines.SR8000 \
   --output-directory "$PWD/impl_chabsa_hdc/_data/training_test/hdc0/B" \
   --hdc-dim 0 --vocab-size 4096 --weight inverse \
   --hidden-param 256,relu --hidden-param 256,relu \
+  --learn-options none \
   --batch-size 256 --epochs 100 \
   --min-delta 0.0001 --patience 10
 ```
@@ -62,6 +64,7 @@ python -m pipelines.SR8000 \
   --output-directory "$PWD/impl_chabsa_hdc/_data/training_test/hdc0/C" \
   --hdc-dim 0 --vocab-size 4096 --weight inverse \
   --hidden-param 256,gelu --hidden-param 256,gelu \
+  --learn-options none \
   --batch-size 256 --epochs 100 \
   --min-delta 0.0001 --patience 10
 ```
@@ -191,6 +194,7 @@ python -m pipelines.SR8000 \
   --output-directory "$PWD/impl_chabsa_hdc/_data/training_test/hdc0/M" \
   --hdc-dim 0 --vocab-size 4096 --weight inverse \
   --hidden-param 256,gelu --hidden-param 256,gelu \
+  --learn-options none \
   --batch-size 4096 --epochs 100 \
   --min-delta 0.0001 --patience 10
 ```
@@ -252,3 +256,44 @@ for path in sorted(base.glob("*/SR2000/metadata.json")):
     print(f"{path.parents[1].name:4} {len(history):5} {last['accuracy']:12.2%} {best:12.2%} {last['loss']:10.5f}")
 PYTHON
 ```
+
+## 試験結果
+
+全16条件が100エポックを完了した。100エポック終了時の訓練精度を重視し、最終 accuracy の高い順に並べた。最終 loss が低い順でも上位3条件は K、C、B となった。
+
+| 順位 | 条件 | 最終 accuracy | 最高 accuracy | 最終 loss | SR8000 実行時間（秒） |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | K | 99.70% | 99.70% | 0.01297 | 147.3 |
+| 2 | C | 98.98% | 98.98% | 0.04134 | 398.0 |
+| 3 | B | 98.87% | 98.94% | 0.04154 | 388.7 |
+| 4 | G | 98.59% | 98.91% | 0.04943 | 385.5 |
+| 5 | D | 98.59% | 98.65% | 0.05119 | 393.5 |
+| 6 | L | 90.50% | 90.51% | 0.30708 | 156.0 |
+| 7 | H | 89.62% | 89.62% | 0.33293 | 405.1 |
+| 8 | O | 89.58% | 99.59% | 0.35954 | 154.8 |
+| 9 | A | 87.21% | 87.21% | 0.61077 | 141.5 |
+| 10 | E | 84.39% | 84.39% | 0.49749 | 386.1 |
+| 11 | F | 83.45% | 83.45% | 0.54847 | 377.7 |
+| 12 | I | 81.27% | 81.27% | 0.62129 | 372.6 |
+| 13 | P | 79.52% | 79.53% | 0.66233 | 164.0 |
+| 14 | M | 75.03% | 75.03% | 1.06205 | 148.6 |
+| 15 | J | 62.96% | 62.96% | 1.44532 | 142.5 |
+| 16 | N | 56.02% | 56.02% | 1.79321 | 147.9 |
+
+集計元は `tmp/results/hdc0/<条件>/` 配下の `SR2000/metadata.json`（学習履歴）と `SR8000/metadata.json`（処理全体の実行時間）。順位は丸める前の値で決めた。
+
+### 推奨構成 上位3件
+
+1. **K（バッチ4096・relu・LayerNormalization あり・Dropout なし）**
+
+   最終 accuracy は全条件で最高の99.70%、最終 loss は最小の0.01297。最後の10エポックも accuracy は99.68%以上を維持した。実行時間は147.3秒で、C、B の4割未満だった。訓練精度と実行時間の両面から第一候補とする。
+2. **C（バッチ256・gelu・LayerNormalization なし・Dropout なし）**
+
+   バッチ256の中で最終 accuracy が最も高く、最終 loss も最も低かった。活性化関数だけが異なる B を最終 accuracy で0.11ポイント上回り、最終エポックで自己最高の98.98%を記録した。
+3. **B（バッチ256・relu・LayerNormalization なし・Dropout なし）**
+
+   最終 accuracy は98.87%で、最終 loss も C との差が約0.0002と小さい。同じバッチサイズと relu で LayerNormalization を加えた G より最終 accuracy が0.28ポイント高く、最終 loss も低かった。
+
+最高 accuracy で2位の O は84エポック目に99.59%を記録した後、最終的に89.58%まで低下した。途中の最高値と終了時の差が大きいため、今回の基準では上位3件に入らない。
+
+この順位は各条件1回の訓練結果に基づく。特に C と B は僅差で、再実行しても同じ順位になるかは未確認。Dropout ありの条件は学習中にユニットを無効にした状態で集計している。未知文書での性能を比較するには、全モデルで Dropout を無効にし、共通の検証データで評価する必要がある。

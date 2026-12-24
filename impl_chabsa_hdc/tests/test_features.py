@@ -77,7 +77,7 @@ class FeatureTest(unittest.TestCase):
             )
             run(tokens, root / "x.npz", root / "y.npy", root / "basis.npz")
             x = sparse.load_npz(root / "x.npz")
-            self.assertEqual(x.shape, (5, 1064))
+            self.assertEqual(x.shape, (5, 64))
             self.assertEqual(x[0].nnz, 1)
             self.assertEqual((x[0] != x[3]).nnz, 0)
             self.assertAlmostEqual(x[0, 1], sum(1 / d for d in range(1, 33)), places=5)

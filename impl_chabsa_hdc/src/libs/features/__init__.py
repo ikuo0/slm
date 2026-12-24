@@ -12,7 +12,7 @@ from scipy import sparse
 
 from ..tokenize_text import WINDOW
 
-DEFAULT_HDC_DIM = 1000
+DEFAULT_HDC_DIM = 0
 DEFAULT_HDC_CONTEXT_LENGTH = 1000
 
 

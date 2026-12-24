@@ -10,6 +10,15 @@ PROCESS = Path(__file__).resolve().parents[1] / "src/process/setup_text"
 
 
 class SetupTextTest(unittest.TestCase):
+    def test_normalized_newlines(self):
+        from impl_preprocessing.src.libs.text_normalizer import normalize_text
+
+        for breaks in ("\n", "\n\n", "\n\n\n", "\n" * 91, "\r\n\r\n\n\r"):
+            with self.subTest(breaks=breaks):
+                expected = "\n" if breaks == "\n" else "\n\n"
+                self.assertEqual(normalize_text("前" + breaks + "後"), "前" + expected + "後")
+        self.assertEqual(normalize_text("前\r\n中\r後"), "前\n中\n後")
+
     def test_import_and_rebuild(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

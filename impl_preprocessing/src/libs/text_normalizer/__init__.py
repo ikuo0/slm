@@ -239,6 +239,9 @@ def unify_digits_012(s: str) -> str:
 
 def normalize_text(s: str) -> str:
     """テキストに全正規化処理を順に適用する。"""
+    # JSON 内の文字列など、ファイル読み込み時に変換されない改行も統一する。
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    s = re.sub(r"\n{3,}", "\n\n", s)
     s = pre_normalize(s)
     s = unify_brackets(s)
     s = unify_horizontal_bars(s)

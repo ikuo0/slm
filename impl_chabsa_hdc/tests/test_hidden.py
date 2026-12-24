@@ -44,8 +44,9 @@ class LearnOptionsTest(unittest.TestCase):
 
         parser = argparse.ArgumentParser()
         add_training_options(parser)
-        self.assertEqual(parser.parse_args([]).learn_options, LearnOptions(False, 0))
+        self.assertEqual(parser.parse_args([]).learn_options, LearnOptions(True, 0))
         for raw, expected in [
+            ("none", LearnOptions(False, 0)),
             ("layernormalization", LearnOptions(True, 0)),
             ("Dropout", LearnOptions(False, 0.1)),
             ("Dropout=0.25, LayerNormalization", LearnOptions(True, 0.25)),

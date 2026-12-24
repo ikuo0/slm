@@ -15,9 +15,9 @@ class StoppingTest(unittest.TestCase):
 
     def test_defaults_and_options(self) -> None:
         args = self.parser.parse_args([])
+        self.assertEqual((args.epochs, args.min_delta, args.patience), (100, 0.0001, 10))
+        args = self.parser.parse_args(["--min-delta", "0.001", "--patience", "3"])
         self.assertEqual((args.min_delta, args.patience), (0.001, 3))
-        args = self.parser.parse_args(["--min-delta", "0.0001", "--patience", "10"])
-        self.assertEqual((args.min_delta, args.patience), (0.0001, 10))
 
     def test_batch_size(self) -> None:
         self.assertIsNone(self.parser.parse_args(["--resume"]).batch_size)

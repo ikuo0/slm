@@ -16,9 +16,10 @@ from scipy import sparse
 from ..features import DEFAULT_HDC_CONTEXT_LENGTH, Context
 from ..tokenize_text import WINDOW, encode_context
 
-DEFAULT_BATCH_SIZE = 256
-DEFAULT_MIN_DELTA = 0.001
-DEFAULT_PATIENCE = 3
+DEFAULT_BATCH_SIZE = 4096
+DEFAULT_EPOCHS = 100
+DEFAULT_MIN_DELTA = 0.0001
+DEFAULT_PATIENCE = 10
 DEFAULT_HIDDEN = ((256, "relu"), (256, "relu"))
 
 
@@ -75,12 +76,14 @@ def _positive_int(value: str | int) -> int:
 class LearnOptions(NamedTuple):
     """各隠れ層の直後に適用する処理。"""
 
-    layer_normalization: bool = False
+    layer_normalization: bool = True
     dropout: float = 0.0
 
 
 def parse_learn_options(value: str) -> LearnOptions:
     """カンマ区切りの学習オプションを検証する。"""
+    if value.strip().lower() == "none":
+        return LearnOptions(layer_normalization=False)
     seen = set()
     rate = 0.0
     for item in value.split(","):
@@ -111,9 +114,9 @@ def add_training_options(parser: argparse.ArgumentParser) -> None:
         "--learn-options",
         type=parse_learn_options,
         default=LearnOptions(),
-        help="各隠れ層に適用する処理（例 LayerNormalization,Dropout=0.1）",
+        help="各隠れ層に適用する処理（既定 LayerNormalization、none で無効）",
     )
-    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--epochs", type=int, default=DEFAULT_EPOCHS)
     parser.add_argument(
         "--batch-size",
         type=_positive_int,
@@ -338,7 +341,7 @@ def train(
     input_sp: Path,
     output_model: Path,
     output_metadata: Path,
-    epochs: int = 5,
+    epochs: int = DEFAULT_EPOCHS,
     resume: bool = False,
     hidden_param: list[tuple[int, str]] | None = None,
     min_delta: float = DEFAULT_MIN_DELTA,
@@ -379,7 +382,7 @@ def train(
             patience=_positive_int(patience),
         )
     if batch_size is None:
-        batch_size = state.get("batch_size", DEFAULT_BATCH_SIZE)
+        batch_size = state.get("batch_size", 256) if resume else DEFAULT_BATCH_SIZE
     batch_size = _positive_int(batch_size)
     state["batch_size"] = batch_size
     x, y = sparse.load_npz(input_x), np.load(input_y)
