@@ -1,0 +1,25 @@
+{
+  "name": "Python 3.11 (GPU, D drive)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11-bookworm",
+  "remoteUser": "vscode",
+  "runArgs": [
+    "--gpus",
+    "all"
+  ],
+  "hostRequirements": {
+    "gpu": "optional"
+  },
+  "containerEnv": {
+    "NVIDIA_VISIBLE_DEVICES": "all",
+    "NVIDIA_DRIVER_CAPABILITIES": "compute,utility",
+    "TF_FORCE_GPU_ALLOW_GROWTH": "true",
+    "LD_LIBRARY_PATH": "/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cusolver/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cublas/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cudnn/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cufft/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/curand/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cusparse/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/nccl/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/nvjitlink/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cuda_runtime/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cuda_cupti/lib:/opt/venvs/.venv/lib/python3.11/site-packages/nvidia/cuda_nvrtc/lib"
+  },
+  "mounts": [
+    "source=slm-venvs,target=/opt/venvs,type=volume",
+    "source=/mnt/d,target=/ext_d,type=bind"
+  ],
+  "postCreateCommand": "sudo chown vscode:vscode /opt/venvs",
+  "initializeCommand": "mountpoint -q /mnt/d",
+  "postStartCommand": "mkdir -p /ext_d/proj/slm/_ex_data && if [ \"$(readlink ./_ex_data)\" != /ext_d/proj/slm/_ex_data ]; then ln -sT /ext_d/proj/slm/_ex_data ./_ex_data; fi"
+}
