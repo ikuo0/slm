@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from scipy import sparse
 
-from libs.features import Context, run
+from libs.features import Context, add_feature_options, run
 
 
 class FeatureTest(unittest.TestCase):
@@ -60,6 +62,51 @@ class FeatureTest(unittest.TestCase):
                 np.testing.assert_array_equal(ctx.state, expected)
                 self.assertEqual(ctx.row().shape, (32 + dim,))
                 self.assertEqual(len(ctx.short), 32)
+
+    def test_thread_options(self):
+        parser = argparse.ArgumentParser(exit_on_error=False)
+        add_feature_options(parser)
+        self.assertEqual(parser.parse_args([]).threads, 8)
+        self.assertEqual(parser.parse_args(["--threds=12"]).threads, 12)
+        self.assertEqual(parser.parse_args(["--threads=1"]).threads, 1)
+        with self.assertRaises(argparse.ArgumentError):
+            parser.parse_args(["--threds=0"])
+
+    @patch("libs.features.physical_cores", return_value=2)
+    def test_parallel_documents(self, _cores):
+        docs = {"a": [1] * 32 + [4, 7, 4] * 100 + [2], "b": [1] * 32 + [8, 2]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tokens = root / "tokens.json"
+            tokens.write_text(json.dumps(dict(vocab=16, bos=1, eos=2, documents=docs)))
+            for dim in (0, 17):
+                for weight in ("inverse", "exp", "log"):
+                    for threads in (1, 12):
+                        stats = run(
+                            tokens,
+                            root / "x.npz",
+                            root / "y.npy",
+                            root / "basis.npz",
+                            weight=weight,
+                            hdc_dim=dim,
+                            hdc_context_length=9,
+                            threads=threads,
+                        )
+                        self.assertEqual(stats["threads"], min(threads, 2))
+                        with np.load(root / "basis.npz") as basis:
+                            vectors = basis["vectors"]
+                        expected = []
+                        labels = []
+                        for ids in docs.values():
+                            ctx = Context(vectors, ids[:32], weight, 9)
+                            for token in ids[32:]:
+                                expected.append(ctx.row())
+                                labels.append(token)
+                                ctx.add(token)
+                        np.testing.assert_array_equal(
+                            sparse.load_npz(root / "x.npz").toarray(), expected
+                        )
+                        np.testing.assert_array_equal(np.load(root / "y.npy"), labels)
 
     def test_targets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

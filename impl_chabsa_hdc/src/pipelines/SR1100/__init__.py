@@ -14,6 +14,7 @@ def run(args: Namespace, paths: dict[str, Path], metadata: Path) -> dict:
             paths["x"],
             paths["y"],
             paths["basis"],
+            threads=args.threads,
             weight=args.weight,
             seed=args.seed,
             hdc_dim=args.hdc_dim,

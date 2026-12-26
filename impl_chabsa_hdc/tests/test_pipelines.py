@@ -31,6 +31,9 @@ class PipelineTest(unittest.TestCase):
                 conn.execute(
                     "INSERT INTO texts VALUES(1, 'chabsa_data', 'a', '当社の売上高')"
                 )
+                conn.execute(
+                    "INSERT INTO texts VALUES(2, 'other', 'b', '対象外の記事')"
+                )
             conn.close()
             options = ["--output-directory", tmp]
             start = options + ["--input-db", str(db)]
@@ -47,7 +50,9 @@ class PipelineTest(unittest.TestCase):
 
             # 同じ文脈の学習行と推定入力が、HDC を含めて一致すること。
             codec = sp.SentencePieceProcessor(model_file=paths["sp"])
-            ids = json.loads(Path(paths["tokens"]).read_text())["documents"]["a"]
+            documents = json.loads(Path(paths["tokens"]).read_text())["documents"]
+            self.assertEqual(set(documents), {"a"})
+            ids = documents["a"]
             body = codec.encode("当社の売上高")
             self.assertEqual(ids, [codec.bos_id()] * 32 + body + [codec.eos_id()])
             np.testing.assert_array_equal(np.load(paths["y"]), ids[32:])
@@ -55,7 +60,9 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(x.shape[1], len(codec) + 4000)
             with np.load(paths["basis"]) as basis:
                 self.assertEqual(int(basis["hdc_context_length"]), 2)
-            with patch("tensorflow.keras.models.load_model") as load:
+            from tensorflow import keras
+
+            with patch.object(keras.models, "load_model") as load:
                 model = load.return_value
                 model.return_value.numpy.return_value = np.zeros((1, len(codec)))
                 for prompt, index in [("", 0), ("当社の売上高", len(body))]:
@@ -75,7 +82,7 @@ class PipelineTest(unittest.TestCase):
                 main("SR8000", SR8000.run, start)
                 args = execute.call_args.args[2]
                 self.assertEqual(args.hdc_dim, 0)
-                self.assertEqual(args.batch_size or DEFAULT_BATCH_SIZE, 4096)
+                self.assertEqual(args.batch_size or DEFAULT_BATCH_SIZE, 8192)
                 self.assertEqual(
                     [call.args[0] for call in execute.call_args_list],
                     ["SR0000", "SR1000", "SR1100", "SR2000"],

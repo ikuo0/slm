@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 930 395"><rect width="930" height="395" fill="white"/><g font-family="sans-serif" font-size="14" fill="#223249">
+<text x="60" y="23">Validation loss   /   β₂ = 0.999</text>
+<path d="M60,320.0h364" stroke="#ddd"/><text x="24" y="324.0">4.8</text>
+<path d="M60,269.9999999999997h364" stroke="#ddd"/><text x="24" y="273.9999999999997">4.9</text>
+<path d="M60,219.99999999999991h364" stroke="#ddd"/><text x="24" y="223.99999999999991">5</text>
+<path d="M60,170.00000000000009h364" stroke="#ddd"/><text x="24" y="174.00000000000009">5.1</text>
+<path d="M60,119.99999999999983h364" stroke="#ddd"/><text x="24" y="123.99999999999983">5.2</text>
+<path d="M60,70.0h364" stroke="#ddd"/><text x="24" y="74.0">5.3</text>
+<path d="M60,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="53" y="341">15</text>
+<path d="M164,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="157" y="341">23</text>
+<path d="M229,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="222" y="341">28</text>
+<path d="M294,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="287" y="341">33</text>
+<path d="M359,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="352" y="341">38</text>
+<path d="M424,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="417" y="341">43</text>
+<polyline points="60,255.5 73,270.3 86,277.3 99,284.8 112,291.4 125,290.6 138,301.2 151,299.8 164,303.0 177,294.7 190,296.9 203,293.6 216,296.1 229,289.8 242,278.8 255,274.0 268,264.7 281,250.7 294,243.2 307,228.0 320,222.7 333,202.6 346,187.7 359,177.2 372,156.5 385,143.2 398,126.1 411,101.5 424,86.1" fill="none" stroke="#196487" stroke-width="2.4"/><text x="60" y="372" fill="#196487">A · fixed</text>
+<polyline points="60,256.6 73,271.4 86,278.4 99,286.0 112,292.2 125,291.5 138,301.6 151,299.9 164,303.0 177,294.5 190,296.9 203,293.0 216,295.7 229,289.3 242,285.6 255,281.6 268,271.2 281,267.2 294,263.3 307,260.6 320,258.7 333,253.3 346,249.3 359,247.9 372,245.6 385,244.0 398,241.8 411,240.4 424,237.8" fill="none" stroke="#ba4818" stroke-width="2.4"/><text x="210" y="372" fill="#ba4818">B · plateau</text>
+<text x="515" y="23">Validation loss   /   β₂ = 0.99</text>
+<path d="M515,320.0h364" stroke="#ddd"/><text x="479" y="324.0">4.8</text>
+<path d="M515,269.9999999999997h364" stroke="#ddd"/><text x="479" y="273.9999999999997">4.9</text>
+<path d="M515,219.99999999999991h364" stroke="#ddd"/><text x="479" y="223.99999999999991">5</text>
+<path d="M515,170.00000000000009h364" stroke="#ddd"/><text x="479" y="174.00000000000009">5.1</text>
+<path d="M515,119.99999999999983h364" stroke="#ddd"/><text x="479" y="123.99999999999983">5.2</text>
+<path d="M515,70.0h364" stroke="#ddd"/><text x="479" y="74.0">5.3</text>
+<path d="M515,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="508" y="341">15</text>
+<path d="M619,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="612" y="341">23</text>
+<path d="M684,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="677" y="341">28</text>
+<path d="M749,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="742" y="341">33</text>
+<path d="M814,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="807" y="341">38</text>
+<path d="M879,49v271" stroke="#ccc" stroke-dasharray="4 3"/><text x="872" y="341">43</text>
+<polyline points="515,251.9 528,265.1 541,273.4 554,280.1 567,286.3 580,286.1 593,295.5 606,292.9 619,296.3 632,288.5 645,292.5 658,287.1 671,290.1 684,284.4 697,273.5 710,272.7 723,263.9 736,254.3 749,248.5 762,237.6 775,231.5 788,218.1 801,204.3 814,198.8 827,182.7 840,174.1 853,158.0 866,141.7 879,130.0" fill="none" stroke="#196487" stroke-width="2.4"/><text x="515" y="372" fill="#196487">C · fixed</text>
+<polyline points="515,252.5 528,265.5 541,273.8 554,280.5 567,286.8 580,286.4 593,296.0 606,293.3 619,296.7 632,288.9 645,292.7 658,287.3 671,290.3 684,284.5 697,281.1 710,278.1 723,269.4 736,266.3 749,264.0 762,261.5 775,259.7 788,254.8 801,251.6 814,250.2 827,248.3 840,247.3 853,245.4 866,244.0 879,241.8" fill="none" stroke="#ba4818" stroke-width="2.4"/><text x="665" y="372" fill="#ba4818">D · plateau</text>
+</g></svg>

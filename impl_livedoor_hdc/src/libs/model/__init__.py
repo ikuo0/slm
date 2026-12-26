@@ -14,6 +14,7 @@ from typing import NamedTuple
 import numpy as np
 import sentencepiece as sp
 from scipy import sparse
+from . import elm
 from ..features import DEFAULT_HDC_CONTEXT_LENGTH, Context
 from ..tokenize_text import WINDOW, encode_context
 
@@ -80,6 +81,7 @@ class LearnOptions(NamedTuple):
     layer_normalization: bool = True
     dropout: float = 0.0
     initializer: str | None = None
+    elm: bool = False
 
 
 def parse_learn_options(value: str) -> LearnOptions:
@@ -102,7 +104,7 @@ def parse_learn_options(value: str) -> LearnOptions:
                 raise argparse.ArgumentTypeError("初期化方式は1つだけ指定してください")
             initializer = key
             continue
-        if key == "layernormalization" and not separator:
+        if key in ("layernormalization", "elm") and not separator:
             continue
         if key != "dropout":
             raise argparse.ArgumentTypeError(f"無効な学習オプションです: {item}")
@@ -114,7 +116,7 @@ def parse_learn_options(value: str) -> LearnOptions:
             ) from exc
         if not 0 <= rate < 1:
             raise argparse.ArgumentTypeError("Dropout は0以上1未満で指定してください")
-    return LearnOptions("layernormalization" in seen, rate, initializer)
+    return LearnOptions("layernormalization" in seen, rate, initializer, "elm" in seen)
 
 
 def add_training_options(parser: argparse.ArgumentParser) -> None:
@@ -126,7 +128,7 @@ def add_training_options(parser: argparse.ArgumentParser) -> None:
         dest="learn_options",
         type=parse_learn_options,
         default=LearnOptions(),
-        help="カンマ区切りで HeNormal / Orthogonal / LSUV のいずれか、LayerNormalization、Dropout=率 を指定（既定 LayerNormalization のみ、none で無効）",
+        help="カンマ区切りで HeNormal / Orthogonal / LSUV のいずれか、ELM（出力層初期化）、LayerNormalization、Dropout=率 を指定（既定 LayerNormalization のみ、none で無効）",
     )
     parser.add_argument("--epochs", type=int, default=DEFAULT_EPOCHS)
     parser.add_argument(
@@ -533,6 +535,8 @@ def train(
         state["learn_options"] = learn_options._asdict()
         if learn_options.initializer == "lsuv":
             state["lsuv"] = _lsuv(model, x)
+        if learn_options.elm:
+            state["elm"] = elm.initialize(model, x, y, batch_size)
         model.compile("adam", "sparse_categorical_crossentropy", metrics=["accuracy"])
 
     gpu = bool(tf.config.list_logical_devices("GPU"))

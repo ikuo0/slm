@@ -34,6 +34,8 @@ python -m pipelines.SR8000 --epochs 5
 
 ## HDC の指定
 
+SR1100 と SR8000 では文書ごとの特徴量作成の並列数を `--threads` で指定できる（既定8、物理コア数が上限）。
+
 SR1100、SR8000、`run_all.sh`、`libs.features` で指定できる。
 
 | オプション | 既定値 | 意味 |
@@ -61,20 +63,41 @@ python -m pipelines.SR2000 \
 
 実際の構成は `metadata.json` の `hidden_layers` に記録する。`--resume` 時は保存済みモデルの構成を維持する。
 
-## 隠れ層の正規化と Dropout
+## 隠れ層の初期化と正規化
 
-SR8000、SR2000、`run_all.sh`、`libs.model train` で `--learn-options="LayerNormalization,Dropout=0.1"` を指定すると、各隠れ層の活性化後に LayerNormalization、Dropout の順で適用する。片方だけの指定も可能。大文字・小文字は区別しない。省略時は LayerNormalization のみ有効。`--learn-options none` で両方無効。`Dropout` のみの指定は率0.1、数値指定は0以上1未満（0で無効）。再開時は保存済みモデルの構成を使う。
+新規学習の例では `--training-options="LSUV,LayerNormalization"` を明示する。
+引数を省略した場合は従来の Keras 標準初期化（GlorotUniform）と LayerNormalization を使う。
+`--learn-options` も同じ引数の別名として使える。大文字・小文字と前後の空白を無視し、カンマ区切りで指定した処理だけを有効にする。`none` は追加処理をすべて無効にする。
+
+| 指定 | 処理 |
+| --- | --- |
+| HeNormal（he_normal も可） | 隠れ層を He 正規分布で初期化 |
+| Orthogonal | 隠れ層を直交行列で初期化 |
+| LSUV | 直交初期化後に訓練データで隠れ層の出力分散を1に近づける |
+| ELM | 隠れ層の初期化後にリッジ回帰で出力層の重みとバイアスを初期化 |
+| LayerNormalization | 各隠れ層の活性化後に正規化 |
+| Dropout=0.1 | 正規化後に適用。率の省略時は0.1、指定範囲は0以上1未満 |
+
+隠れ層の初期化方式は1つまで。ELM はいずれの方式とも併用できる。LSUV は訓練データから最大256件を抽出し、Dropout を止めて入力側から順に各層の活性化直後・正規化前の分散を測る。分散が0.9〜1.1に入るか10回調整するまで繰り返す。分散がほぼゼロの場合はその層の補正を打ち切る。`SR2000/metadata.json` の `lsuv` に層ごとの分散、更新回数、収束状況を記録する。`--resume` 時は保存した構成と重みを引き継ぎ、再初期化しない。
+
+### ELM による出力層の初期化
+
+`--training-options="LSUV,ELM,LayerNormalization"` では、LSUV の後に [elm.initialize](src/libs/model/elm.py) が訓練データを 1 回走査する。Dropout を止め、LayerNormalization 適用後の特徴を使い、正解トークンの one-hot 表現に対する二乗誤差の総和と重みの L2 正則化項（係数 0.001）を最小化する。バイアスは正則化しない。集計は `--batch-size` 単位で行い、連立方程式は float64 で解く。
+
+得られた係数をそのまま Softmax 直前の線形変換に設定し、全層を Adam で学習する。初期化はエポック数に含めない。`SR2000/metadata.json` の `elm` にサンプル数、正則化係数、所要秒数を記録する。再開時には ELM を再実行しない。
 
 [hdc0 の学習精度比較（全16条件）](training_test.md)
 
 ## バッチサイズと早期終了
+
+GPU が使える場合は CSR の非ゼロ位置と値を1バッチ先まで GPU に転送し、GPU 上で FP16 の密行列に展開する。混合精度学習では重みと最終 softmax を FP32 に保ち、動的な損失スケーリングを使う。既存の FP32 モデルを GPU で再開するときは Adam の更新回数とモーメントを引き継ぐ。CPU では従来の密行列展開を使う。学習設定の変更は SR2000/metadata.json の training_runs に開始エポックとともに記録する。
 
 SR2000、SR8000、`run_all.sh`、`libs.model train` で指定できる。
 
 | オプション | 既定値 | 意味 |
 | --- | ---: | --- |
 | `--epochs` | 100 | 最大エポック数 |
-| `--batch-size` | 4096 | 1回の重み更新に使うサンプル数（1以上の整数） |
+| `--batch-size` | 8192 | 1回の重み更新に使うサンプル数（1以上の整数） |
 | `--min-delta` | 0.0001 | 学習 loss の改善幅の閾値（0以上の有限値） |
 | `--patience` | 10 | 改善幅が閾値を下回ったときに停止する連続回数（1以上の整数） |
 
@@ -167,7 +190,7 @@ python -m pipelines.SR8000 --hdc-dim 0 \
 bash impl_chabsa_hdc/src/batch/compare_hdc.sh
 ```
 
-SR1000 で語彙とトークン列を一度だけ作成し、各条件で SR1100、SR2000、SR8100 を順に実行する。既定ではバッチサイズ4096、最大100エポック、隠れ層は256ユニットの ReLU 2層。HDC 有効時は保持長1000、基底のシード42。各条件で「当社の売上高は」から100件を生成する（`--prob-power 2.0 --seed 20261222`）。
+SR1000 で語彙とトークン列を一度だけ作成し、各条件で SR1100、SR2000、SR8100 を順に実行する。既定では LSUV と LayerNormalization を使い、バッチサイズ8192、最大100エポック、隠れ層は256ユニットの ReLU 2層。HDC 有効時は保持長1000、基底のシード42。各条件で「当社の売上高は」から100件を生成する（`--prob-power 2.0 --seed 20261222`）。
 
 毎回 `_data/compare_hdc/run-XXXXXX/` を新規作成する。その中の `hdc0`、`hdc1000`、`hdc2000`、`hdc4000` にそれぞれのモデルと生成文を保存し、各条件の完了時に `results.csv` に学習エポック数、最終学習 loss・accuracy、生成件数、EOS 到達件数・割合（%）、平均トークン数を追記する。学習指標は訓練データ上の値で、EOS 到達率は文章の品質そのものを示す指標ではない。
 

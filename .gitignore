@@ -225,3 +225,6 @@ tmp/
 samples/
 _data/
 *.zip
+*.tar.gz
+*.tar.bz2
+*.tar.xz

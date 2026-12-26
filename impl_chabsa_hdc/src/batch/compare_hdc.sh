@@ -18,8 +18,8 @@ for dim in 0 1000 2000 4000; do
   "$python_bin" -m pipelines.SR1100 --output-directory "$dir" \
     --input-context-file "$run/SR1000/context.json" --weight inverse --seed 42 \
     --hdc-dim "$dim" --hdc-context-length 1000
-  "$python_bin" -m pipelines.SR2000 --output-directory "$dir" \
-    --hidden-param 256,relu --hidden-param 256,relu --batch-size "${BATCH_SIZE:-4096}" \
+  "$python_bin" -m pipelines.SR2000 --training-options="LSUV,LayerNormalization" --output-directory "$dir" \
+    --hidden-param 256,relu --hidden-param 256,relu --batch-size "${BATCH_SIZE:-8192}" \
     --epochs "${EPOCHS:-100}" --min-delta 0.0001 --patience 10 --prompt "$prompt"
   "$python_bin" -m pipelines.SR8100 --output-directory "$dir" --prompt "$prompt" \
     --num-sample "${NUM_SAMPLE:-100}" --prob-power 2.0 --seed 20261222 > /dev/null

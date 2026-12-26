@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from pathlib import Path
 
@@ -14,6 +16,24 @@ from ..tokenize_text import WINDOW
 
 DEFAULT_HDC_DIM = 0
 DEFAULT_HDC_CONTEXT_LENGTH = 1000
+
+
+def physical_cores() -> int:
+    """Linux では実行可能な論理 CPU を SMT の兄弟ごとにまとめる。"""
+    if not hasattr(os, "sched_getaffinity"):
+        return os.cpu_count() or 1
+    cpus = os.sched_getaffinity(0)
+    root = Path("/sys/devices/system/cpu")
+    try:
+        siblings = {
+            (root / f"cpu{cpu}/topology/thread_siblings_list").read_text().strip()
+            for cpu in cpus
+        }
+        if siblings and "" not in siblings:
+            return len(siblings)
+    except OSError:
+        pass
+    return len(cpus) or 1
 
 
 def _dimension(value: str | int) -> int:
@@ -30,6 +50,14 @@ def _positive(value: str | int) -> int:
 
 def add_feature_options(parser: argparse.ArgumentParser) -> None:
     """特徴量作成に共通のオプションを登録する。"""
+    parser.add_argument(
+        "--threds",
+        "--threads",
+        dest="threads",
+        type=_positive,
+        default=8,
+        help="文書単位の並列数（既定8、物理コア数まで）",
+    )
     parser.add_argument(
         "--weight", choices=["inverse", "exp", "log"], default="inverse"
     )
@@ -87,6 +115,35 @@ class Context:
         return np.concatenate((local, np.sign(self.state))).astype(np.float32)
 
 
+def _document_features(ids, vectors, weight, hdc_context_length):
+    """文書ごとに履歴を初期化し、同じ行・同じ語彙の重みを近い順に加算する。"""
+    ctx = Context(vectors, ids[:WINDOW], weight, hdc_context_length)
+    vocab, dim = vectors.shape
+    tokens = np.asarray(ids, dtype=np.int64)
+    targets = tokens[WINDOW:]
+    windows = np.lib.stride_tricks.sliding_window_view(tokens[:-1], WINDOW)
+    # 語彙全体の密行列をスレッドごとに確保せず、出現した列だけを集計する。
+    keys = windows[:, ::-1] + np.arange(len(targets))[:, None] * vocab
+    unique, index = np.unique(keys.ravel(), return_inverse=True)
+    values = np.bincount(index, weights=np.tile(ctx.weights, len(targets)))
+    local = sparse.csr_matrix(
+        (values.astype(np.float32), divmod(unique, vocab)),
+        shape=(len(targets), vocab),
+    )
+    if not dim:
+        return local
+
+    blocks = []
+    for start in range(0, len(targets), 256):
+        batch = targets[start : start + 256]
+        rows = np.empty((len(batch), dim), dtype=np.float32)
+        for row, token in zip(rows, batch):
+            np.sign(ctx.state, out=row)
+            ctx.add(token)
+        blocks.append(sparse.csr_matrix(rows))
+    return sparse.hstack((local, sparse.vstack(blocks)), format="csr")
+
+
 def run(
     input_tokens: Path,
     output_x: Path,
@@ -96,7 +153,9 @@ def run(
     seed: int = 42,
     hdc_dim: int = DEFAULT_HDC_DIM,
     hdc_context_length: int = DEFAULT_HDC_CONTEXT_LENGTH,
+    threads: int = 8,
 ) -> dict:
+    threads = min(_positive(threads), physical_cores())
     hdc_dim = _dimension(hdc_dim)
     hdc_context_length = _positive(hdc_context_length)
     data = json.loads(input_tokens.read_text(encoding="utf8"))
@@ -119,24 +178,25 @@ def run(
         hdc_dim=hdc_dim,
         hdc_context_length=hdc_context_length,
     )
-    labels, blocks, batch = [], [], []
-    for ids in data["documents"].values():
+    documents = data["documents"].values()
+    labels = []
+    for ids in documents:
         if ids[:WINDOW] != [data["bos"]] * WINDOW or ids[-1] != data["eos"]:
             raise ValueError("文書には先頭の BOS 32個と末尾の EOS が必要です")
-        # BOS は短期文脈だけに使い、HDC と正解には含めない。
-        ctx = Context(vectors, ids[:WINDOW], weight, hdc_context_length)
-        for token in ids[WINDOW:]:
-            batch.append(ctx.row())
-            labels.append(token)
-            ctx.add(token)
-            if len(batch) == 256:
-                blocks.append(sparse.csr_matrix(np.asarray(batch)))
-                batch.clear()
-    if batch:
-        blocks.append(sparse.csr_matrix(np.asarray(batch)))
+        labels.extend(ids[WINDOW:])
+
+    vectors.flags.writeable = False
+
+    def build(ids):
+        return _document_features(ids, vectors, weight, hdc_context_length)
+
+    # map は完了順によらず文書の入力順で結果を返す。
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        blocks = list(pool.map(build, documents))
     sparse.save_npz(output_x, sparse.vstack(blocks, format="csr"))
     np.save(output_y, np.asarray(labels, dtype=np.int32))
     return dict(
+        threads=threads,
         samples=len(labels),
         dimensions=len(vectors) + hdc_dim,
         hdc_dim=hdc_dim,

@@ -1,5 +1,28 @@
 # livedoor の次トークン予測
 
+## 今後の HDC 比較試験で使う NN の基準（2026-12-25 決定）
+
+chABSA 第1〜5世代の結果を踏まえ、**Orthogonal 初期化と標準 Adam** を新規試験の比較基準にする。HDC の効果を切り分けるため、NN 自体を比較する場合を除き、以下を固定する。
+
+| 項目 | 採用設定 |
+|---|---|
+| 隠れ層 | ReLU 1024 → ReLU 1024 |
+| 初期化・正規化 | Orthogonal。LSUV、ELM、LayerNormalization、Dropout は使わない |
+| Adam | 学習率 0.001、β₁ = 0.9、β₂ = 0.999。ReduceLROnPlateau は使わない |
+| バッチ・計算精度 | 4096、GPU 混合精度 |
+
+別 PC で隠れ層を 1000 ユニットに拡大した試験では、accuracy が 90% を超えたとの報告があった。livedoor では従来の 256 ユニットで容量が不足していた可能性が高い。デスクトップ PC の計算資源を考慮し、新規比較では各層 1024 ユニットに固定する。
+
+新規学習では `--training-options="Orthogonal" --hidden-param 1024,relu --hidden-param 1024,relu --batch-size 4096` を指定する。Adam は既定値を使う。
+
+[第4世代](../impl_chabsa_hdc/nn_test_gen4/evaluation.md) では β₂ = 0.99 が長期学習の急落を抑えた。[第5世代](../impl_chabsa_hdc/nn_test_gen5/evaluation.md) では検証 loss に対する個別調整の利点が確認できず、標準 Adam を採用した。自動減衰の初回は最良エポックより後だった。
+
+文書単位で検証データを分け、検証 loss で早期終了を判定し、最良モデルを別途保存する方針とする。現時点でこの処理は chABSA 第5世代専用で、livedoor の標準学習は訓練 loss で終了を判定する。上記の設定は livedoor での検証前である。
+
+[既存の hdc_8000](hdc_patterns_test.md) と [HDC 第1世代試験](hdc_gen1_test.md) は LSUV・LayerNormalization・バッチ8192 が基準。新設定で HDC を比較するときは、対照モデルも同じ新設定で学習する。
+
+## 実行方法
+
 リポジトリ直下から、SentencePiece、NumPy、SciPy、TensorFlow が入った Python で実行する。
 
 ```bash
@@ -75,10 +98,17 @@ python -m pipelines.SR2000 --training-options="LSUV,LayerNormalization" \
 | HeNormal（he_normal も可） | 隠れ層を He 正規分布で初期化 |
 | Orthogonal | 隠れ層を直交行列で初期化 |
 | LSUV | 直交初期化後に訓練データで隠れ層の出力分散を1に近づける |
+| ELM | 隠れ層の初期化後にリッジ回帰で出力層の重みとバイアスを初期化 |
 | LayerNormalization | 各隠れ層の活性化後に正規化 |
 | Dropout=0.1 | 正規化後に適用。率の省略時は0.1、指定範囲は0以上1未満 |
 
-初期化方式は1つまで。出力層は変更しない。LSUV は訓練データから最大256件を抽出し、Dropout を止めて入力側から順に各層の活性化直後・正規化前の分散を測る。分散が0.9〜1.1に入るか10回調整するまで繰り返す。分散がほぼゼロの場合はその層の補正を打ち切る。`SR2000/metadata.json` の `lsuv` に層ごとの分散、更新回数、収束状況を記録する。`--resume` 時は保存した構成と重みを引き継ぎ、再初期化しない。
+隠れ層の初期化方式は1つまで。ELM はいずれの方式とも併用できる。LSUV は訓練データから最大256件を抽出し、Dropout を止めて入力側から順に各層の活性化直後・正規化前の分散を測る。分散が0.9〜1.1に入るか10回調整するまで繰り返す。分散がほぼゼロの場合はその層の補正を打ち切る。`SR2000/metadata.json` の `lsuv` に層ごとの分散、更新回数、収束状況を記録する。`--resume` 時は保存した構成と重みを引き継ぎ、再初期化しない。
+
+### ELM による出力層の初期化
+
+`--training-options="LSUV,ELM,LayerNormalization"` では、LSUV の後に [elm.initialize](src/libs/model/elm.py) が訓練データを 1 回走査する。Dropout を止め、LayerNormalization 適用後の特徴を使い、正解トークンの one-hot 表現に対する二乗誤差の総和と重みの L2 正則化項（係数 0.001）を最小化する。バイアスは正則化しない。集計は `--batch-size` 単位で行い、連立方程式は float64 で解く。
+
+得られた係数をそのまま Softmax 直前の線形変換に設定し、全層を Adam で学習する。初期化はエポック数に含めない。`SR2000/metadata.json` の `elm` にサンプル数、正則化係数、所要秒数を記録する。再開時には ELM を再実行しない。
 
 [hdc0 の学習精度比較（全16条件）](training_test.md)
 
