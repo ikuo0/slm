@@ -31,6 +31,7 @@ def run(args: Namespace, paths: dict[str, Path], metadata: Path) -> dict:
         num_sample=args.num_sample,
         prob_power=args.prob_power,
         seed=args.seed,
+        max_tokens=args.max_tokens,
     )
     print(paths["text"].read_text(encoding="utf8"))
     return {"stats": stats}

@@ -13,9 +13,11 @@ from typing import NamedTuple
 
 import numpy as np
 import sentencepiece as sp
-from scipy import sparse
+
 from . import elm
 from ..features import DEFAULT_HDC_CONTEXT_LENGTH, Context
+from ..features.shards import ShardedMatrix
+from ..features.gen4 import SplitContext, load_matrix
 from ..tokenize_text import WINDOW, encode_context
 
 DEFAULT_BATCH_SIZE = 8192
@@ -156,7 +158,9 @@ def _inference(
     input_basis: Path,
     codec: sp.SentencePieceProcessor,
     ids: list[int],
-) -> tuple[Callable[[], Context], Callable[[Context], np.ndarray]]:
+) -> tuple[
+    Callable[[], Context | SplitContext], Callable[[Context | SplitContext], np.ndarray]
+]:
     """モデルと基底を共有し、サンプルごとに文脈を初期化する。"""
     from tensorflow import keras
 
@@ -165,17 +169,22 @@ def _inference(
         if "bos" not in basis or int(basis["bos"]) != codec.bos_id():
             raise ValueError("開始記号が一致しません。トークン化から再学習してください")
         vectors = basis["vectors"]
+        split = json.loads(str(basis["split"])) if "split" in basis else None
+        projection = basis.get("projection")
         weight = str(basis["weight"])
         # 旧形式では保持長は1000固定。次元数は基底の列数から取得する。
         length = int(basis.get("hdc_context_length", DEFAULT_HDC_CONTEXT_LENGTH))
 
-    def new_context() -> Context:
-        ctx = Context(vectors, ids[:WINDOW], weight, length)
+    def new_context() -> Context | SplitContext:
+        if split:
+            ctx = SplitContext(vectors, projection, split)
+        else:
+            ctx = Context(vectors, ids[:WINDOW], weight, length)
         for token in ids[WINDOW:]:
             ctx.add(token)
         return ctx
 
-    def probabilities(ctx: Context) -> np.ndarray:
+    def probabilities(ctx: Context | SplitContext) -> np.ndarray:
         return model(ctx.row()[None], training=False).numpy()[0]
 
     return new_context, probabilities
@@ -207,6 +216,7 @@ def add_top_n_option(
 
 def add_generation_options(parser: argparse.ArgumentParser) -> None:
     """単体生成とパイプラインで共通の選択方法を登録する。"""
+    parser.add_argument("--max-tokens", type=_positive_int, default=MAX_TOKENS)
     parser.add_argument("--seed", type=int, help="生成時の乱数シード")
     parser.add_argument(
         "--num-sample", type=_positive_int, default=1, help="生成件数（既定1）"
@@ -235,8 +245,10 @@ def generate(
     num_sample: int = 1,
     prob_power: str | float | None = None,
     seed: int | None = None,
+    max_tokens: int = MAX_TOKENS,
 ) -> dict:
     """同じ開始文から独立に生成し、各列を EOS または上限で打ち切る。"""
+    max_tokens = _positive_int(max_tokens)
     num_sample = _positive_int(num_sample)
     if prob_power is None:
         prob_power = "greedy" if num_sample == 1 else 1.0
@@ -246,11 +258,11 @@ def generate(
     codec = sp.SentencePieceProcessor(model_file=str(input_sp))
     ids = encode_context(codec, prompt)
     count = len(ids) - WINDOW
-    if count > MAX_TOKENS:
+    if count > max_tokens:
         raise ValueError(
-            f"プロンプトは{MAX_TOKENS}トークン以内で指定してください（現在{count}）"
+            f"プロンプトは{max_tokens}トークン以内で指定してください（現在{count}）"
         )
-    if count < MAX_TOKENS:
+    if count < max_tokens:
         new_context, probabilities = _inference(input_model, input_basis, codec, ids)
     rng = np.random.default_rng(seed)
     newline = codec.piece_to_id("<n>")
@@ -258,9 +270,9 @@ def generate(
     for index in range(1, num_sample + 1):
         generated = []
         reason = "max_tokens"
-        if count < MAX_TOKENS:
+        if count < max_tokens:
             ctx = new_context()
-            for _ in range(MAX_TOKENS - count):
+            for _ in range(max_tokens - count):
                 probs = probabilities(ctx)
                 if power == "greedy":
                     token = int(np.argmax(probs))
@@ -413,16 +425,24 @@ def _mixed_model(model):
     return mixed
 
 
+def _training_batches(x, y, order, batch_size):
+    if isinstance(x, ShardedMatrix):
+        yield from x.batches(y, order, batch_size)
+    else:
+        for start in range(0, len(order), batch_size):
+            ids = order[start : start + batch_size]
+            yield x[ids], y[ids]
+
+
 def _sparse_dataset(x, y, order, batch_size):
     """CSRから非ゼロ位置と値だけを転送し、次のバッチをGPUに先読みする。"""
     import tensorflow as tf
 
     def batches():
-        for start in range(0, len(order), batch_size):
-            ids = order[start : start + batch_size]
-            batch = x[ids].tocoo(copy=False)
+        for features, labels in _training_batches(x, y, order, batch_size):
+            batch = features.tocoo(copy=False)
             positions = batch.row * x.shape[1] + batch.col
-            yield positions, batch.data, y[ids]
+            yield positions, batch.data, labels
 
     dataset = tf.data.Dataset.from_generator(
         batches,
@@ -507,7 +527,10 @@ def train(
         batch_size = state.get("batch_size", 256) if resume else DEFAULT_BATCH_SIZE
     batch_size = _positive_int(batch_size)
     state["batch_size"] = batch_size
-    x, y = sparse.load_npz(input_x), np.load(input_y)
+    x, y = load_matrix(input_x), np.load(input_y)
+    if x.shape[0] != len(y):
+        raise ValueError("特徴量とラベルの件数が一致しません")
+    state["feature_shards"] = x.count if isinstance(x, ShardedMatrix) else 1
     state["samples"] = len(y)
     state["steps_per_epoch"] = (len(y) + batch_size - 1) // batch_size
     if not resume:
@@ -573,7 +596,11 @@ def train(
     for epoch in range(len(state["history"]), epochs):
         if state["stale"] >= state["patience"]:
             break
-        order = np.random.default_rng(epoch).permutation(len(y))
+        order = (
+            epoch
+            if isinstance(x, ShardedMatrix)
+            else np.random.default_rng(epoch).permutation(len(y))
+        )
 
         print(f"Epoch {epoch + 1}/{epochs}", flush=True)
         start_time = time.monotonic()
@@ -587,9 +614,8 @@ def train(
         else:
 
             def batches() -> Iterator[tuple[np.ndarray, np.ndarray]]:
-                for start in range(0, len(y), batch_size):
-                    ids = order[start : start + batch_size]
-                    yield x[ids].toarray(), y[ids]
+                for features, labels in _training_batches(x, y, order, batch_size):
+                    yield features.toarray(), labels
 
             dataset = tf.data.Dataset.from_generator(
                 batches,

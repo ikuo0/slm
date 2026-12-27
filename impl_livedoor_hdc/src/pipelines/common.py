@@ -64,11 +64,27 @@ def execute(
     pending.replace(meta)
 
 
+def configure_gpu(limit: int) -> None:
+    """モデル作成前に、先頭 GPU の TensorFlow 用メモリ上限を設定する。"""
+    import tensorflow as tf
+
+    devices = tf.config.list_physical_devices("GPU")
+    if not devices:
+        print("GPU がないため GPU メモリ上限を適用しません", flush=True)
+        return
+    tf.config.set_logical_device_configuration(
+        devices[0], [tf.config.LogicalDeviceConfiguration(memory_limit=limit)]
+    )
+    print(f"TensorFlow GPU:0 メモリ上限 {limit} MiB", flush=True)
+
+
 def main(stage: str, run: Stage, argv: list[str] | None = None) -> None:
     """指定工程に必要な引数と前工程のパスを解決する。"""
     parser = argparse.ArgumentParser(description=stage)
     parser.add_argument("--output-directory", type=Path, default=ROOT / "_data")
     parser.add_argument("--input-context-file", type=Path)
+    if stage in ("SR2000", "SR8000", "SR8100"):
+        parser.add_argument("--gpu-memory-mib", type=int, help="GPU メモリ上限（MiB）")
     if stage in ("SR1000", "SR8000"):
         parser.add_argument("--vocab-size", type=int, default=4096)
     if stage in ("SR1100", "SR8000"):
@@ -88,7 +104,7 @@ def main(stage: str, run: Stage, argv: list[str] | None = None) -> None:
         add_generation_options(parser)
         add_top_n_option(parser)
         parser.add_argument(
-            "--prompt", required=True, help="生成の開始文（最大1000トークン）"
+            "--prompt", required=True, help="生成の開始文（上限は --max-tokens）"
         )
     inputs = ["db"] if stage == "SR8000" else STAGES[stage][0]
     for key in inputs:
@@ -97,6 +113,14 @@ def main(stage: str, run: Stage, argv: list[str] | None = None) -> None:
     args.stage = stage
     base = args.output_directory.resolve()
     args.output_directory = base
+    if hasattr(args, "gpu_memory_mib"):
+        preset = base / "gpu_memory_mib"
+        if args.gpu_memory_mib is None and preset.is_file():
+            args.gpu_memory_mib = int(preset.read_text().strip())
+        if args.gpu_memory_mib is not None:
+            if args.gpu_memory_mib <= 0:
+                parser.error("--gpu-memory-mib は正の整数で指定してください")
+            configure_gpu(args.gpu_memory_mib)
     paths = {"db": ROOT.parent / "_data/impl_preprocessing/texts.sqlite3"}
     if getattr(args, "resume", False):
         saved = json.loads((base / "SR2000/context.json").read_text())
