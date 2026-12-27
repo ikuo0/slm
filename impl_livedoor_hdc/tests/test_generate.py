@@ -83,6 +83,7 @@ class GenerationTest(unittest.TestCase):
         self.assertEqual(stats["stop_reason"], "max_tokens")
         self.assertEqual(self.text.read_text(), "SAMPLE 1(no eos): " + "あ" * 999 + "い")
         load.return_value.assert_called_once()
+        self.assertEqual(self.run_prompt("", max_tokens=3)["generated_tokens"], 3)
 
     def test_power(self) -> None:
         probs = np.array([0.0, 0.2, 0.8])

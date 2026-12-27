@@ -14,6 +14,7 @@ from scipy import sparse
 
 from ..tokenize_text import WINDOW
 
+STAGE_MODES = ("none", "max", "l2", "log1p")
 DEFAULT_HDC_DIM = 0
 DEFAULT_HDC_CONTEXT_LENGTH = 1000
 
@@ -74,6 +75,43 @@ def add_feature_options(parser: argparse.ArgumentParser) -> None:
         default=DEFAULT_HDC_CONTEXT_LENGTH,
         help="HDC に保持するトークン数（既定 %(default)s）",
     )
+
+    for name in ("recent", "past"):
+        parser.add_argument(f"--{name}-feature", choices=("sum", "hdc", "rp"))
+    parser.add_argument("--recent-length", type=_positive, default=WINDOW)
+    parser.add_argument(
+        "--past-length", default="all", type=lambda v: v if v == "all" else _positive(v)
+    )
+    parser.add_argument(
+        "--past-weight", choices=("inverse-square",), default="inverse-square"
+    )
+    parser.add_argument("--past-scale", type=float, default=32.0)
+    parser.add_argument(
+        "--joint-l2", action="store_true", help="直近と過去を連結してから全体をL2正規化"
+    )
+    for section in ("recent", "past"):
+        for stage, label in (("normalize", "先工程"), ("transform", "後工程")):
+            option = f"--{section}-{stage}"
+            parser.add_argument(
+                option,
+                choices=STAGE_MODES,
+                default="none",
+                help=f"{label}の処理（log1p は sum 専用）",
+            )
+            parser.add_argument(
+                option + "-factor",
+                type=float,
+                default=1.0,
+                help=f"{label}の直後に掛ける倍率（既定1.0）",
+            )
+    parser.add_argument("--past-floor", type=float, default=0.02)
+    parser.add_argument(
+        "--feature-shards",
+        type=_positive,
+        default=100,
+        help="Gen4の分割数（既定100、1で従来形式）",
+    )
+    parser.add_argument("--projection-dim", type=_positive, default=2000)
 
 
 class Context:
@@ -154,11 +192,95 @@ def run(
     hdc_dim: int = DEFAULT_HDC_DIM,
     hdc_context_length: int = DEFAULT_HDC_CONTEXT_LENGTH,
     threads: int = 8,
+    recent_feature=None,
+    past_feature=None,
+    recent_length=WINDOW,
+    past_length="all",
+    past_weight="inverse-square",
+    past_scale=32.0,
+    past_floor=0.02,
+    projection_dim=2000,
+    recent_normalize="none",
+    recent_normalize_factor=1.0,
+    recent_transform="none",
+    recent_transform_factor=1.0,
+    past_normalize="none",
+    past_normalize_factor=1.0,
+    past_transform="none",
+    past_transform_factor=1.0,
+    joint_l2=False,
+    feature_shards=100,
 ) -> dict:
     threads = min(_positive(threads), physical_cores())
     hdc_dim = _dimension(hdc_dim)
     hdc_context_length = _positive(hdc_context_length)
+    stages = dict(
+        recent_normalize=recent_normalize,
+        recent_normalize_factor=recent_normalize_factor,
+        recent_transform=recent_transform,
+        recent_transform_factor=recent_transform_factor,
+        past_normalize=past_normalize,
+        past_normalize_factor=past_normalize_factor,
+        past_transform=past_transform,
+        past_transform_factor=past_transform_factor,
+    )
+    for side, feature in (("recent", recent_feature), ("past", past_feature)):
+        if joint_l2 and not feature:
+            raise ValueError("--joint-l2 には直近と過去の両方式が必要です")
+        for stage in ("normalize", "transform"):
+            key = f"{side}_{stage}"
+            flag = f"--{side}-{stage}"
+            mode, factor = stages[key], stages[key + "_factor"]
+            if mode not in STAGE_MODES:
+                raise ValueError(f"{flag} の処理が不正です: {mode}")
+            if not 0 <= factor <= np.finfo(np.float32).max:
+                raise ValueError(f"{flag}-factor は0以上の有限値を指定してください")
+            if mode == "log1p" and feature != "sum":
+                raise ValueError(f"{flag} log1p は --{side}-feature sum 専用です")
+            if mode != "none" or factor != 1:
+                if not feature:
+                    raise ValueError(f"{flag} の調整には --{side}-feature が必要です")
+                if joint_l2:
+                    raise ValueError("--joint-l2 と区間別の処理・倍率は併用できません")
     data = json.loads(input_tokens.read_text(encoding="utf8"))
+    if "bos" not in data:
+        raise ValueError("開始記号のない旧形式です。トークン化から再実行してください")
+    documents = data["documents"].values()
+    labels = []
+    for ids in documents:
+        if ids[:WINDOW] != [data["bos"]] * WINDOW or ids[-1] != data["eos"]:
+            raise ValueError("文書には先頭の BOS 32個と末尾の EOS が必要です")
+        labels.extend(ids[WINDOW:])
+
+    if recent_feature is not None or past_feature is not None:
+        from .gen4 import build
+
+        config = dict(
+            recent_feature=recent_feature,
+            past_feature=past_feature,
+            recent_length=recent_length,
+            past_length=past_length,
+            past_weight=past_weight,
+            past_scale=past_scale,
+            past_floor=past_floor,
+            joint_l2=joint_l2,
+            **stages,
+            weight=weight,
+            bos=data["bos"],
+        )
+        return build(
+            data,
+            labels,
+            output_x,
+            output_y,
+            output_basis,
+            config,
+            seed,
+            hdc_dim,
+            projection_dim,
+            _positive(feature_shards),
+        )
+
     # 0次元でも語彙数を行数に残し、推定側の基底ファイル形式を統一する。
     shape = (data["vocab"], hdc_dim)
     if hdc_dim:
@@ -167,8 +289,6 @@ def run(
         )
     else:
         vectors = np.empty(shape, dtype=np.int8)
-    if "bos" not in data:
-        raise ValueError("開始記号のない旧形式です。トークン化から再実行してください")
     np.savez(
         output_basis,
         vectors=vectors,
@@ -178,13 +298,6 @@ def run(
         hdc_dim=hdc_dim,
         hdc_context_length=hdc_context_length,
     )
-    documents = data["documents"].values()
-    labels = []
-    for ids in documents:
-        if ids[:WINDOW] != [data["bos"]] * WINDOW or ids[-1] != data["eos"]:
-            raise ValueError("文書には先頭の BOS 32個と末尾の EOS が必要です")
-        labels.extend(ids[WINDOW:])
-
     vectors.flags.writeable = False
 
     def build(ids):

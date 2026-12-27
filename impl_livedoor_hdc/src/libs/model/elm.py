@@ -28,13 +28,22 @@ def initialize(model, x, y, batch_size: int, *, ridge: float = 1e-3) -> dict:
     gram = np.zeros((width, width), dtype=np.float64)
     # 語彙ごとに連続した領域に加算し、巨大な one-hot 教師行列を避ける。
     sums = np.zeros((output.units, width), dtype=np.float64)
-    for offset in range(0, len(y), batch_size):
-        rows = slice(offset, offset + batch_size)
-        values = hidden(x[rows].toarray(), training=False).numpy()
+    from ..features.shards import ShardedMatrix
+
+    def batches():
+        if isinstance(x, ShardedMatrix):
+            yield from x.batches(y, 0, batch_size)
+        else:
+            for offset in range(0, len(y), batch_size):
+                rows = slice(offset, offset + batch_size)
+                yield x[rows], y[rows]
+
+    for features, labels in batches():
+        values = hidden(features.toarray(), training=False).numpy()
         design = np.ones((len(values), width), dtype=np.float64)
         design[:, :-1] = values
         gram += design.T @ design
-        np.add.at(sums, y[rows], design)
+        np.add.at(sums, labels, design)
 
     indices = np.arange(width - 1)
     gram[indices, indices] += ridge
