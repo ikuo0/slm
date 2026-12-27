@@ -47,3 +47,9 @@ Windows ホストのプロジェクトフォルダーを経由せず、Docker De
 # /opt/venvs/.venv を使う
 source /opt/venvs/.venv/bin/activate
 ```
+
+```bash
+# github 使う前に実行してパスワード入力を済ませておく
+git config --global credential.helper store
+gh auth login
+```
