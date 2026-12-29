@@ -1,5 +1,7 @@
 # chABSA の次トークン予測
 
+[実験結果の総括](experiment_report.md) に初期試験、HDC 次元比較、第1〜5世代の結果をまとめた。過去の実験出力は削除済み。既存文書にある出力へのリンクは当時の保存場所を示す。旧出力内の補助スクリプトは各 `experiment_scripts/` に移したため、再利用時には入出力パスを確認する。
+
 リポジトリ直下から、SentencePiece、NumPy、SciPy、TensorFlow が入った Python で実行する。
 
 ```bash
