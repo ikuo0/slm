@@ -1,0 +1,8 @@
+{
+  "db": "/workspaces/slm/_data/impl_preprocessing/texts.sqlite3",
+  "tokens": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P9-A/SR1000/tokens.json",
+  "sp": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P9-A/SR1000/tokenizer.model",
+  "x": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P9-A/SR1100/x.npz",
+  "y": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P9-A/SR1100/y.npy",
+  "basis": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P9-A/SR1100/basis.npz"
+}

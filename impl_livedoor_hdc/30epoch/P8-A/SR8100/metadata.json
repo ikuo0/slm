@@ -1,0 +1,542 @@
+{
+  "start": "2026-12-29T01:23:13.192941+00:00",
+  "inputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR2000/model.keras",
+      "bytes": 606776171,
+      "modified": "2026-12-29T01:23:04.380155+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1000/tokenizer.model",
+      "bytes": 693344,
+      "modified": "2026-12-28T20:33:58.586827+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1100/basis.npz",
+      "bytes": 245763290,
+      "modified": "2026-12-28T20:34:01.789536+00:00"
+    }
+  ],
+  "stats": {
+    "prompt_tokens": 0,
+    "num_sample": 100,
+    "prob_power": 2.0,
+    "samples": [
+      {
+        "generated_tokens": 800,
+        "total_tokens": 800,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 591,
+        "total_tokens": 591,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 526,
+        "total_tokens": 526,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1109,
+        "total_tokens": 1109,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 698,
+        "total_tokens": 698,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 607,
+        "total_tokens": 607,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 658,
+        "total_tokens": 658,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1199,
+        "total_tokens": 1199,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 680,
+        "total_tokens": 680,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 273,
+        "total_tokens": 273,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 780,
+        "total_tokens": 780,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 718,
+        "total_tokens": 718,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 493,
+        "total_tokens": 493,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 997,
+        "total_tokens": 997,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 629,
+        "total_tokens": 629,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 558,
+        "total_tokens": 558,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 657,
+        "total_tokens": 657,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 581,
+        "total_tokens": 581,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 467,
+        "total_tokens": 467,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 250,
+        "total_tokens": 250,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 997,
+        "total_tokens": 997,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 262,
+        "total_tokens": 262,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 854,
+        "total_tokens": 854,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1382,
+        "total_tokens": 1382,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 373,
+        "total_tokens": 373,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 518,
+        "total_tokens": 518,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 587,
+        "total_tokens": 587,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 270,
+        "total_tokens": 270,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 319,
+        "total_tokens": 319,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 479,
+        "total_tokens": 479,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 320,
+        "total_tokens": 320,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1138,
+        "total_tokens": 1138,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 336,
+        "total_tokens": 336,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 646,
+        "total_tokens": 646,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1036,
+        "total_tokens": 1036,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 704,
+        "total_tokens": 704,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 367,
+        "total_tokens": 367,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 759,
+        "total_tokens": 759,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 110,
+        "total_tokens": 110,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 545,
+        "total_tokens": 545,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1571,
+        "total_tokens": 1571,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 565,
+        "total_tokens": 565,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 296,
+        "total_tokens": 296,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 605,
+        "total_tokens": 605,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 669,
+        "total_tokens": 669,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 472,
+        "total_tokens": 472,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1552,
+        "total_tokens": 1552,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 257,
+        "total_tokens": 257,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 532,
+        "total_tokens": 532,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 303,
+        "total_tokens": 303,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 232,
+        "total_tokens": 232,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 255,
+        "total_tokens": 255,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 920,
+        "total_tokens": 920,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 836,
+        "total_tokens": 836,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 212,
+        "total_tokens": 212,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 603,
+        "total_tokens": 603,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 216,
+        "total_tokens": 216,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 300,
+        "total_tokens": 300,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 682,
+        "total_tokens": 682,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 385,
+        "total_tokens": 385,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 238,
+        "total_tokens": 238,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 645,
+        "total_tokens": 645,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 382,
+        "total_tokens": 382,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 493,
+        "total_tokens": 493,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 465,
+        "total_tokens": 465,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 615,
+        "total_tokens": 615,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 804,
+        "total_tokens": 804,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 908,
+        "total_tokens": 908,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 335,
+        "total_tokens": 335,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1503,
+        "total_tokens": 1503,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 519,
+        "total_tokens": 519,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 497,
+        "total_tokens": 497,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 876,
+        "total_tokens": 876,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 644,
+        "total_tokens": 644,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 75,
+        "total_tokens": 75,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 578,
+        "total_tokens": 578,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 685,
+        "total_tokens": 685,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 398,
+        "total_tokens": 398,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 262,
+        "total_tokens": 262,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 158,
+        "total_tokens": 158,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 643,
+        "total_tokens": 643,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 415,
+        "total_tokens": 415,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 503,
+        "total_tokens": 503,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 2263,
+        "total_tokens": 2263,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 636,
+        "total_tokens": 636,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 899,
+        "total_tokens": 899,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 893,
+        "total_tokens": 893,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 95,
+        "total_tokens": 95,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 561,
+        "total_tokens": 561,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 332,
+        "total_tokens": 332,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 475,
+        "total_tokens": 475,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 649,
+        "total_tokens": 649,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 415,
+        "total_tokens": 415,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1400,
+        "total_tokens": 1400,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 736,
+        "total_tokens": 736,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 613,
+        "total_tokens": 613,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 114,
+        "total_tokens": 114,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 1244,
+        "total_tokens": 1244,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 772,
+        "total_tokens": 772,
+        "stop_reason": "eos"
+      },
+      {
+        "generated_tokens": 280,
+        "total_tokens": 280,
+        "stop_reason": "eos"
+      }
+    ],
+    "seed": 20261222
+  },
+  "outputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR8100/generated.txt",
+      "bytes": 274790,
+      "modified": "2026-12-29T01:28:48.564713+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR8100/context.json",
+      "bytes": 742,
+      "modified": "2026-12-29T01:23:13.194738+00:00"
+    }
+  ],
+  "end": "2026-12-29T01:28:48.580782+00:00",
+  "seconds": 335.3878547769855
+}

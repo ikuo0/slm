@@ -1,0 +1,30 @@
+{
+  "prompt": "",
+  "top": [
+    {
+      "id": 9,
+      "piece": "▁",
+      "probability": 0.7709431648254395
+    },
+    {
+      "id": 25,
+      "piece": "▁(",
+      "probability": 0.15540772676467896
+    },
+    {
+      "id": 957,
+      "piece": "▁IPHONE",
+      "probability": 0.007296964526176453
+    },
+    {
+      "id": 1223,
+      "piece": "▁GOOGLE",
+      "probability": 0.007240178529173136
+    },
+    {
+      "id": 482,
+      "piece": "▁NTT",
+      "probability": 0.005594776477664709
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import numpy as np
 from scipy import sparse
 
 from ..tokenize_text import WINDOW
+from .gen5 import WIDTHS, HashHistory, fit_idf
 from .shards import ShardedMatrix, write_shards
 
 
@@ -80,7 +81,7 @@ def process_row(row, steps):
 
 
 class SplitContext:
-    def __init__(self, vectors, projection, config):
+    def __init__(self, vectors, projection, config, idf=None):
         length = config["recent_length"]
         d = np.arange(1, length + 1)
         weights = {
@@ -97,6 +98,11 @@ class SplitContext:
         self.joint_l2 = config.get("joint_l2", False)
         self.recent_steps = processing_steps(config, "recent")
         self.past_steps = processing_steps(config, "past")
+        if config["past_feature"] in WIDTHS:
+            if idf is None or len(idf) != len(vectors) or config["past_length"] != "all":
+                raise ValueError("Gen5 requires a matching IDF table and --past-length all")
+            self.past = HashHistory(WIDTHS[config["past_feature"]], idf)
+            return
         floor, scale = config["past_floor"], config["past_scale"]
         limit = config["past_length"]
         self.past = Segment(
@@ -154,6 +160,8 @@ def build(
         raise ValueError("past-floor は0～1、past-scale は正の有限値です")
     vocab = data["vocab"]
 
+    idf = fit_idf(data, WINDOW) if methods[1] in WIDTHS else None
+
     def signs(dim):
         rng = np.random.default_rng(seed)
         return rng.integers(0, 2, (vocab, dim), dtype=np.int8) * 2 - 1
@@ -169,11 +177,16 @@ def build(
         eos=data["eos"],
         weight=config["weight"],
         split=json.dumps(config),
+        **({"idf": idf} if idf is not None else {}),
     )
     np.save(output_y, np.asarray(labels, dtype=np.int32))
 
     # W は CSR、H/R は固定長の行。256行ずつ書き、全記事分の行列を保持しない。
-    widths = [{"sum": vocab, "hdc": hdc_dim, "rp": projection_dim}[m] for m in methods]
+    dimensions = {"sum": vocab, "hdc": hdc_dim, "rp": projection_dim, **WIDTHS}
+    widths = [dimensions[m] for m in methods]
+    # The matrix reader uses "sum" for CSR storage. Keep the actual feature
+    # name in the basis and metadata for generation.
+    storage = tuple("sum" if m in WIDTHS else m for m in methods)
     norms = np.zeros(2)
     dtypes = []
     for i, method in enumerate(methods):
@@ -187,7 +200,7 @@ def build(
         buffers = [np.empty((256, w), dtype=dt) for w, dt in zip(widths, dtypes)]
         start = 0
         for ids in data["documents"].values():
-            ctx = SplitContext(vectors, projection, config)
+            ctx = SplitContext(vectors, projection, config, idf)
             for token in ids[WINDOW:]:
                 buffers[0][start % 256], buffers[1][start % 256] = ctx.parts()
                 ctx.add(token)
@@ -200,13 +213,13 @@ def build(
                     rows = buffer[:size]
                     norms[i] += np.linalg.norm(rows.astype(np.float32), axis=1).sum()
                     pieces.append(
-                        sparse.csr_matrix(rows) if methods[i] == "sum" else rows.copy()
+                        sparse.csr_matrix(rows) if storage[i] == "sum" else rows.copy()
                     )
                 yield pieces
 
     if feature_shards > 1:
         storage_bytes = write_shards(
-            output_x, methods, widths, len(labels), feature_shards, seed, blocks()
+            output_x, storage, widths, len(labels), feature_shards, seed, blocks()
         )
     else:
         pointers = np.zeros((2, len(labels) + 1), dtype=np.int64)
@@ -220,7 +233,7 @@ def build(
             values = [stream(i, "values") for i in range(2)]
             indices = [
                 stream(i, "indices") if m == "sum" else None
-                for i, m in enumerate(methods)
+                for i, m in enumerate(storage)
             ]
             start = 0
             for pieces in blocks():
@@ -238,7 +251,7 @@ def build(
                 start = stop
             storage_bytes = sum(f.tell() for f in values + indices if f is not None)
         np.savez(
-            output_x, segments=methods, widths=widths, pointers=pointers, dtypes=dtypes
+            output_x, segments=storage, widths=widths, pointers=pointers, dtypes=dtypes
         )
     return dict(
         **config,

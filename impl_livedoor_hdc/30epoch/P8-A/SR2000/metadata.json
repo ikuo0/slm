@@ -1,0 +1,236 @@
+{
+  "start": "2026-12-28T20:48:00.925425+00:00",
+  "inputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1100/x.npz",
+      "bytes": 36154050,
+      "modified": "2026-12-28T20:47:58.262493+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1100/y.npy",
+      "bytes": 18076220,
+      "modified": "2026-12-28T20:34:01.947203+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1000/tokenizer.model",
+      "bytes": 693344,
+      "modified": "2026-12-28T20:33:58.586827+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1100/basis.npz",
+      "bytes": 245763290,
+      "modified": "2026-12-28T20:34:01.789536+00:00"
+    }
+  ],
+  "training_paths": [
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1100/x.npz",
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1100/y.npy",
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1000/tokenizer.model",
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR2000/model.keras"
+  ],
+  "epochs": 30,
+  "history": [
+    {
+      "loss": 6.591984272003174,
+      "accuracy": 0.16829656064510345
+    },
+    {
+      "loss": 5.667757034301758,
+      "accuracy": 0.23219886422157288
+    },
+    {
+      "loss": 5.1526994705200195,
+      "accuracy": 0.2636534571647644
+    },
+    {
+      "loss": 4.74054479598999,
+      "accuracy": 0.2908562421798706
+    },
+    {
+      "loss": 4.405152320861816,
+      "accuracy": 0.3156120181083679
+    },
+    {
+      "loss": 4.125524997711182,
+      "accuracy": 0.3375377953052521
+    },
+    {
+      "loss": 3.882016181945801,
+      "accuracy": 0.35818716883659363
+    },
+    {
+      "loss": 3.669776439666748,
+      "accuracy": 0.3776375949382782
+    },
+    {
+      "loss": 3.4829063415527344,
+      "accuracy": 0.39638346433639526
+    },
+    {
+      "loss": 3.315732717514038,
+      "accuracy": 0.41427162289619446
+    },
+    {
+      "loss": 3.1663711071014404,
+      "accuracy": 0.4315129518508911
+    },
+    {
+      "loss": 3.0342464447021484,
+      "accuracy": 0.4474228024482727
+    },
+    {
+      "loss": 2.9173336029052734,
+      "accuracy": 0.4620742201805115
+    },
+    {
+      "loss": 2.8143393993377686,
+      "accuracy": 0.47514429688453674
+    },
+    {
+      "loss": 2.7209372520446777,
+      "accuracy": 0.48758548498153687
+    },
+    {
+      "loss": 2.636491298675537,
+      "accuracy": 0.49885982275009155
+    },
+    {
+      "loss": 2.5617146492004395,
+      "accuracy": 0.5089770555496216
+    },
+    {
+      "loss": 2.4918041229248047,
+      "accuracy": 0.5184642672538757
+    },
+    {
+      "loss": 2.427535057067871,
+      "accuracy": 0.5273980498313904
+    },
+    {
+      "loss": 2.3726723194122314,
+      "accuracy": 0.5351532697677612
+    },
+    {
+      "loss": 2.3180506229400635,
+      "accuracy": 0.5427226424217224
+    },
+    {
+      "loss": 2.27107572555542,
+      "accuracy": 0.5494379997253418
+    },
+    {
+      "loss": 2.2241392135620117,
+      "accuracy": 0.5562888383865356
+    },
+    {
+      "loss": 2.183243751525879,
+      "accuracy": 0.5620090961456299
+    },
+    {
+      "loss": 2.143911600112915,
+      "accuracy": 0.5676156282424927
+    },
+    {
+      "loss": 2.105971336364746,
+      "accuracy": 0.5728729367256165
+    },
+    {
+      "loss": 2.071617603302002,
+      "accuracy": 0.5779944062232971
+    },
+    {
+      "loss": 2.0362472534179688,
+      "accuracy": 0.5831432938575745
+    },
+    {
+      "loss": 2.0072057247161865,
+      "accuracy": 0.5874466896057129
+    },
+    {
+      "loss": 1.9779330492019653,
+      "accuracy": 0.5918668508529663
+    }
+  ],
+  "stale": 0,
+  "min_delta": 0.0001,
+  "patience": 31,
+  "batch_size": 4096,
+  "feature_shards": 100,
+  "samples": 4519023,
+  "steps_per_epoch": 1104,
+  "learn_options": {
+    "layer_normalization": false,
+    "dropout": 0.0,
+    "initializer": "orthogonal",
+    "elm": false
+  },
+  "training_runs": [
+    {
+      "start_epoch": 1,
+      "batch_size": 4096,
+      "mixed_precision": true,
+      "gpu_sparse": true,
+      "gpu_prefetch": true
+    }
+  ],
+  "hidden_layers": [
+    {
+      "units": 1024,
+      "activation": "relu"
+    },
+    {
+      "units": 1024,
+      "activation": "relu"
+    }
+  ],
+  "last_loss": 1.9779330492019653,
+  "prediction": {
+    "prompt": "",
+    "top": [
+      {
+        "id": 9,
+        "piece": "▁",
+        "probability": 0.6772047281265259
+      },
+      {
+        "id": 25,
+        "piece": "▁(",
+        "probability": 0.17735081911087036
+      },
+      {
+        "id": 1223,
+        "piece": "▁GOOGLE",
+        "probability": 0.015740780159831047
+      },
+      {
+        "id": 3150,
+        "piece": "▁ソフトバンク",
+        "probability": 0.009850329719483852
+      },
+      {
+        "id": 11598,
+        "piece": "▁今年は",
+        "probability": 0.009773673489689827
+      }
+    ]
+  },
+  "outputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR2000/model.keras",
+      "bytes": 606776171,
+      "modified": "2026-12-29T01:23:04.380155+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR2000/predictions.json",
+      "bytes": 535,
+      "modified": "2026-12-29T01:23:09.567574+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR2000/context.json",
+      "bytes": 752,
+      "modified": "2026-12-28T20:48:00.927236+00:00"
+    }
+  ],
+  "end": "2026-12-29T01:23:09.575055+00:00",
+  "seconds": 16508.64964052601
+}

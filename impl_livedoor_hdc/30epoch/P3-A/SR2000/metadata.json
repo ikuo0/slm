@@ -1,0 +1,236 @@
+{
+  "start": "2026-12-27T11:17:56.986898+00:00",
+  "inputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1100/x.npz",
+      "bytes": 36154050,
+      "modified": "2026-12-27T11:17:54.230651+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1100/y.npy",
+      "bytes": 18076220,
+      "modified": "2026-12-27T10:41:19.382174+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1000/tokenizer.model",
+      "bytes": 693344,
+      "modified": "2026-12-27T10:41:16.370738+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1100/basis.npz",
+      "bytes": 196611298,
+      "modified": "2026-12-27T10:41:19.255376+00:00"
+    }
+  ],
+  "training_paths": [
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1100/x.npz",
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1100/y.npy",
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR1000/tokenizer.model",
+    "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR2000/model.keras"
+  ],
+  "epochs": 30,
+  "history": [
+    {
+      "loss": 6.198298454284668,
+      "accuracy": 0.1961561143398285
+    },
+    {
+      "loss": 4.907938480377197,
+      "accuracy": 0.2854700982570648
+    },
+    {
+      "loss": 4.281620025634766,
+      "accuracy": 0.3327792286872864
+    },
+    {
+      "loss": 3.797161102294922,
+      "accuracy": 0.375757098197937
+    },
+    {
+      "loss": 3.389557123184204,
+      "accuracy": 0.41669073700904846
+    },
+    {
+      "loss": 3.0286757946014404,
+      "accuracy": 0.45710721611976624
+    },
+    {
+      "loss": 2.6958019733428955,
+      "accuracy": 0.49904945492744446
+    },
+    {
+      "loss": 2.3956704139709473,
+      "accuracy": 0.5409970283508301
+    },
+    {
+      "loss": 2.1237053871154785,
+      "accuracy": 0.5824756622314453
+    },
+    {
+      "loss": 1.8778269290924072,
+      "accuracy": 0.6226595640182495
+    },
+    {
+      "loss": 1.6571649312973022,
+      "accuracy": 0.6605947613716125
+    },
+    {
+      "loss": 1.460456132888794,
+      "accuracy": 0.6959229707717896
+    },
+    {
+      "loss": 1.2890630960464478,
+      "accuracy": 0.7277758717536926
+    },
+    {
+      "loss": 1.1380670070648193,
+      "accuracy": 0.7563920021057129
+    },
+    {
+      "loss": 1.0053502321243286,
+      "accuracy": 0.7820351719856262
+    },
+    {
+      "loss": 0.8876474499702454,
+      "accuracy": 0.8051979541778564
+    },
+    {
+      "loss": 0.7850005030632019,
+      "accuracy": 0.8258886933326721
+    },
+    {
+      "loss": 0.6913769841194153,
+      "accuracy": 0.8448547124862671
+    },
+    {
+      "loss": 0.6140602231025696,
+      "accuracy": 0.8603813052177429
+    },
+    {
+      "loss": 0.5449068546295166,
+      "accuracy": 0.8751019835472107
+    },
+    {
+      "loss": 0.48265355825424194,
+      "accuracy": 0.8880224823951721
+    },
+    {
+      "loss": 0.43325725197792053,
+      "accuracy": 0.8982769250869751
+    },
+    {
+      "loss": 0.385757714509964,
+      "accuracy": 0.9085353016853333
+    },
+    {
+      "loss": 0.3441541790962219,
+      "accuracy": 0.9179962277412415
+    },
+    {
+      "loss": 0.3098757266998291,
+      "accuracy": 0.9253265261650085
+    },
+    {
+      "loss": 0.28363239765167236,
+      "accuracy": 0.9305097460746765
+    },
+    {
+      "loss": 0.25689780712127686,
+      "accuracy": 0.9366011023521423
+    },
+    {
+      "loss": 0.23253419995307922,
+      "accuracy": 0.9422979354858398
+    },
+    {
+      "loss": 0.2178104668855667,
+      "accuracy": 0.9454021453857422
+    },
+    {
+      "loss": 0.1985703557729721,
+      "accuracy": 0.9499900937080383
+    }
+  ],
+  "stale": 0,
+  "min_delta": 0.0001,
+  "patience": 31,
+  "batch_size": 4096,
+  "feature_shards": 100,
+  "samples": 4519023,
+  "steps_per_epoch": 1104,
+  "learn_options": {
+    "layer_normalization": false,
+    "dropout": 0.0,
+    "initializer": "orthogonal",
+    "elm": false
+  },
+  "training_runs": [
+    {
+      "start_epoch": 1,
+      "batch_size": 4096,
+      "mixed_precision": true,
+      "gpu_sparse": true,
+      "gpu_prefetch": true
+    }
+  ],
+  "hidden_layers": [
+    {
+      "units": 1024,
+      "activation": "relu"
+    },
+    {
+      "units": 1024,
+      "activation": "relu"
+    }
+  ],
+  "last_loss": 0.1985703557729721,
+  "prediction": {
+    "prompt": "",
+    "top": [
+      {
+        "id": 9,
+        "piece": "▁",
+        "probability": 0.5965484976768494
+      },
+      {
+        "id": 25,
+        "piece": "▁(",
+        "probability": 0.249651700258255
+      },
+      {
+        "id": 482,
+        "piece": "▁NTT",
+        "probability": 0.01408438477665186
+      },
+      {
+        "id": 957,
+        "piece": "▁IPHONE",
+        "probability": 0.012975143268704414
+      },
+      {
+        "id": 1223,
+        "piece": "▁GOOGLE",
+        "probability": 0.007993753999471664
+      }
+    ]
+  },
+  "outputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR2000/model.keras",
+      "bytes": 1069132655,
+      "modified": "2026-12-27T13:39:31.727766+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR2000/predictions.json",
+      "bytes": 511,
+      "modified": "2026-12-27T13:39:44.780363+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P3-A/SR2000/context.json",
+      "bytes": 752,
+      "modified": "2026-12-27T11:17:56.988741+00:00"
+    }
+  ],
+  "end": "2026-12-27T13:39:44.790865+00:00",
+  "seconds": 8507.803978782002
+}

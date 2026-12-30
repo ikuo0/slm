@@ -171,13 +171,14 @@ def _inference(
         vectors = basis["vectors"]
         split = json.loads(str(basis["split"])) if "split" in basis else None
         projection = basis.get("projection")
+        idf = basis.get("idf")
         weight = str(basis["weight"])
         # 旧形式では保持長は1000固定。次元数は基底の列数から取得する。
         length = int(basis.get("hdc_context_length", DEFAULT_HDC_CONTEXT_LENGTH))
 
     def new_context() -> Context | SplitContext:
         if split:
-            ctx = SplitContext(vectors, projection, split)
+            ctx = SplitContext(vectors, projection, split, idf)
         else:
             ctx = Context(vectors, ids[:WINDOW], weight, length)
         for token in ids[WINDOW:]:

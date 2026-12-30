@@ -1,0 +1,34 @@
+{
+  "start": "2026-12-28T20:33:37.445004+00:00",
+  "inputs": [
+    {
+      "path": "/workspaces/slm/_data/impl_preprocessing/texts.sqlite3",
+      "bytes": 1748480000,
+      "modified": "2026-12-19T12:29:09+00:00"
+    }
+  ],
+  "stats": {
+    "documents": 7367,
+    "tokens": 4754767,
+    "vocab": 24576
+  },
+  "outputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1000/tokens.json",
+      "bytes": 22821871,
+      "modified": "2026-12-28T20:33:59.814747+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1000/tokenizer.model",
+      "bytes": 693344,
+      "modified": "2026-12-28T20:33:58.586827+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P8-A/SR1000/context.json",
+      "bytes": 268,
+      "modified": "2026-12-28T20:33:37.441546+00:00"
+    }
+  ],
+  "end": "2026-12-28T20:33:59.862357+00:00",
+  "seconds": 22.417362231004518
+}

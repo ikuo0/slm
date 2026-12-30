@@ -1,0 +1,64 @@
+{
+  "start": "2026-12-26T17:39:24.658804+00:00",
+  "inputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P5-B/SR1000/tokens.json",
+      "bytes": 24783450,
+      "modified": "2026-12-26T17:39:24.261965+00:00"
+    }
+  ],
+  "stats": {
+    "recent_feature": "sum",
+    "past_feature": "sum",
+    "recent_length": 32,
+    "past_length": "all",
+    "past_weight": "inverse-square",
+    "past_scale": 32.0,
+    "past_floor": 0.02,
+    "joint_l2": false,
+    "recent_normalize": "none",
+    "recent_normalize_factor": 1.0,
+    "recent_transform": "none",
+    "recent_transform_factor": 1.0,
+    "past_normalize": "none",
+    "past_normalize_factor": 1.0,
+    "past_transform": "log1p",
+    "past_transform_factor": 0.5,
+    "weight": "inverse",
+    "bos": 1,
+    "seed": 42,
+    "samples": 5063111,
+    "feature_bytes": 9362337326,
+    "dimensions": 24576,
+    "hdc_dim": 0,
+    "projection_dim": 0,
+    "mean_l2": {
+      "recent": 1.3642749355238215,
+      "past": 1.6329247267950635
+    }
+  },
+  "outputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P5-B/SR1100/x.npz",
+      "bytes": 81010862,
+      "modified": "2026-12-26T17:53:46.392497+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P5-B/SR1100/y.npy",
+      "bytes": 20252572,
+      "modified": "2026-12-26T17:39:25.258331+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P5-B/SR1100/basis.npz",
+      "bytes": 3314,
+      "modified": "2026-12-26T17:39:25.112251+00:00"
+    },
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P5-B/SR1100/context.json",
+      "bytes": 543,
+      "modified": "2026-12-26T17:39:24.657173+00:00"
+    }
+  ],
+  "end": "2026-12-26T17:53:46.461488+00:00",
+  "seconds": 861.8026946379978
+}

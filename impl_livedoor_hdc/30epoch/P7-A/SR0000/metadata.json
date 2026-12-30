@@ -1,0 +1,19 @@
+{
+  "start": "2026-12-28T09:27:55.597291+00:00",
+  "inputs": [
+    {
+      "path": "/workspaces/slm/_data/impl_preprocessing/texts.sqlite3",
+      "bytes": 1748480000,
+      "modified": "2026-12-19T12:29:09+00:00"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/ext_d/proj/slm/_ex_data/impl_livedoor_hdc/gen4_test/30epoch/P7-A/SR0000/context.json",
+      "bytes": 68,
+      "modified": "2026-12-28T09:27:55.598556+00:00"
+    }
+  ],
+  "end": "2026-12-28T09:27:55.599854+00:00",
+  "seconds": 0.002574833983089775
+}

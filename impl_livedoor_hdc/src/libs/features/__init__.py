@@ -76,8 +76,10 @@ def add_feature_options(parser: argparse.ArgumentParser) -> None:
         help="HDC に保持するトークン数（既定 %(default)s）",
     )
 
-    for name in ("recent", "past"):
-        parser.add_argument(f"--{name}-feature", choices=("sum", "hdc", "rp"))
+    from .gen5 import WIDTHS
+
+    parser.add_argument("--recent-feature", choices=("sum", "hdc", "rp"))
+    parser.add_argument("--past-feature", choices=("sum", "hdc", "rp", *WIDTHS))
     parser.add_argument("--recent-length", type=_positive, default=WINDOW)
     parser.add_argument(
         "--past-length", default="all", type=lambda v: v if v == "all" else _positive(v)

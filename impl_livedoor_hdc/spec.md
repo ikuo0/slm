@@ -93,3 +93,7 @@ libsモジュールは SR??? から呼び出されるが、SR??? の存在を知
   - プロンプトを含めた全文を `impl_livedoor_hdc/_data/SR8100/generated.txt` に保存し、終了理由とトークン数を metadata.json に記録する。
 
 - 比較実験は src/batch/compare_hdc.sh で SR1000 の出力を共有し、0、1000、2000、4000次元の学習・生成結果を比較する。SR8100 の --seed は生成時の抽選に使用する。
+
+## Gen5 追加試験
+
+直近32個をDWBoW、距離33以降をTF-IDFハッシュとする。過去側の幅は1,000・2,000・4,000の3条件。[計算式とパターン](gen5_test.md) ／ [実行手順](gen5_handoff.md)
