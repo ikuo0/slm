@@ -24,7 +24,7 @@ PYTHONPATH=impl_livedoor_hdc/src python -m unittest discover -s impl_livedoor_hd
 bash impl_livedoor_hdc/experiment_scripts/gen5_test/run.sh all
 ```
 
-共通語彙作成 → 条件ごとに特徴作成 → 学習 → 生成 → 全条件集計の順で進む。シェルを閉じる場合は事前にtmux等を使用する。既定の出力先は `_ex_data/impl_livedoor_hdc/gen5_test/`。変更する場合は開始前に `export GEN5_ROOT="$HOME/livedoor-gen5"` などとし、以後も同じ値を使う。GPUメモリ上限は既定3,072 MiB。変更時は `export GPU_MIB=4096` などを設定する。
+共通語彙作成 → 条件ごとに特徴作成 → 学習 → 生成 → 全条件集計の順で進む。シェルを閉じる場合は事前にtmux等を使用する。既定の出力先は `_ex_data/impl_livedoor_hdc/gen5_test/`。変更する場合は開始前に `export GEN5_ROOT="$HOME/livedoor-gen5"` などとし、以後も同じ値を使う。GPUメモリ上限はデスクトップ用に既定7,168 MiB。ノートPCでは `export GPU_MIB=3072` などを設定する。
 
 最初に確認する数値は記事7,367件、語彙24,576、各条件の入力幅25,576／26,576／28,576。こちらの環境ではBOSを除きEOSを含む学習位置が4,519,023件。共通の `shared/SR1000/tokens.json` と `tokenizer.model` を使う。
 

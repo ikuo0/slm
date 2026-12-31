@@ -9,7 +9,7 @@ from libs import model
 
 def run(args: Namespace, paths: dict[str, Path], metadata: Path) -> dict:
     record = model.train(
-        paths["x"],
+        [v for k, v in paths.items() if k.startswith("feature_")] or [paths["x"]],
         paths["y"],
         paths["sp"],
         paths["model"],

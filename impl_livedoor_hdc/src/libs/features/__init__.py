@@ -106,6 +106,10 @@ def add_feature_options(parser: argparse.ArgumentParser) -> None:
                 default=1.0,
                 help=f"{label}の直後に掛ける倍率（既定1.0）",
             )
+    length = parser.add_mutually_exclusive_group()
+    length.add_argument("--length-var6", action="store_true", help="本文長128～4096の累積6列を追加")
+    length.add_argument("--length-ratio6", action="store_true", help="本文長の比率6列（上限0.25）")
+    length.add_argument("--length-hash16", action="store_true", help="本文全体の16次元累積ハッシュにlog1pを適用")
     parser.add_argument("--past-floor", type=float, default=0.02)
     parser.add_argument(
         "--feature-shards",
@@ -212,7 +216,14 @@ def run(
     past_transform_factor=1.0,
     joint_l2=False,
     feature_shards=100,
+    length_hash16=False,
+    length_var6=False,
+    length_ratio6=False,
 ) -> dict:
+    if sum((length_var6, length_ratio6, length_hash16)) > 1:
+        raise ValueError("Select only one length feature")
+    if (length_var6 or length_ratio6) and (not recent_feature or not past_feature):
+        raise ValueError("Length indicators require split features")
     threads = min(_positive(threads), physical_cores())
     hdc_dim = _dimension(hdc_dim)
     hdc_context_length = _positive(hdc_context_length)
@@ -269,6 +280,10 @@ def run(
             **stages,
             weight=weight,
             bos=data["bos"],
+            length_hash16=length_hash16,
+            length_var6=length_var6,
+            length_ratio6=length_ratio6,
+            eos=data["eos"],
         )
         return build(
             data,

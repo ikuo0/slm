@@ -12,6 +12,10 @@ from .gen5 import WIDTHS, HashHistory, fit_idf
 from .shards import ShardedMatrix, write_shards
 
 
+VAR6_THRESHOLDS = (128, 256, 512, 1024, 2048, 4096)
+RATIO6_SCALE = 0.25 / np.asarray(VAR6_THRESHOLDS, dtype=np.float32)
+
+
 class Segment:
     def __init__(self, method, length, vectors, projection, weights):
         self.method = method
@@ -95,13 +99,23 @@ class SplitContext:
         for _ in range(length):
             self.recent.add(config["bos"])
         self.padding = length
+        self.indicators = None
+        self.ratio6 = config.get("length_ratio6", False)
+        if self.ratio6 or config.get("length_var6"):
+            self.special = (config["bos"], config["eos"])
+            self.total = 0
+            self.indicators = np.zeros(len(VAR6_THRESHOLDS), dtype=np.float32)
+        self.counts = None
+        if config.get("length_hash16"):
+            self.counts = np.zeros(16, dtype=np.float32)
+            self.special = (config["bos"], config["eos"])
         self.joint_l2 = config.get("joint_l2", False)
         self.recent_steps = processing_steps(config, "recent")
         self.past_steps = processing_steps(config, "past")
         if config["past_feature"] in WIDTHS:
             if idf is None or len(idf) != len(vectors) or config["past_length"] != "all":
                 raise ValueError("Gen5 requires a matching IDF table and --past-length all")
-            self.past = HashHistory(WIDTHS[config["past_feature"]], idf)
+            self.past = HashHistory(WIDTHS[config["past_feature"]], idf, config.get("columns"))
             return
         floor, scale = config["past_floor"], config["past_scale"]
         limit = config["past_length"]
@@ -114,6 +128,14 @@ class SplitContext:
         )
 
     def add(self, token):
+        if self.counts is not None and token not in self.special:
+            self.counts[token % 16] += 1
+        if self.indicators is not None and token not in self.special:
+            self.total += 1
+            if self.ratio6:
+                np.minimum(self.total * RATIO6_SCALE, 0.25, out=self.indicators)
+            elif self.total in VAR6_THRESHOLDS:
+                self.indicators[VAR6_THRESHOLDS.index(self.total)] = 0.25
         if self.padding:
             self.padding -= 1
         else:
@@ -133,6 +155,10 @@ class SplitContext:
             if norm:
                 recent /= norm
                 past /= norm
+        if self.counts is not None:
+            past = np.concatenate((past, np.log1p(self.counts)))
+        if self.indicators is not None:
+            past = np.concatenate((past, self.indicators))
         return recent, past
 
     def row(self):
@@ -184,6 +210,10 @@ def build(
     # W は CSR、H/R は固定長の行。256行ずつ書き、全記事分の行列を保持しない。
     dimensions = {"sum": vocab, "hdc": hdc_dim, "rp": projection_dim, **WIDTHS}
     widths = [dimensions[m] for m in methods]
+    if any(config.get(key) for key in ("length_hash16", "length_var6", "length_ratio6")):
+        if methods[1] not in WIDTHS:
+            raise ValueError("Length features require TF-IDF history")
+        widths[1] += 16 if config.get("length_hash16") else len(VAR6_THRESHOLDS)
     # The matrix reader uses "sum" for CSR storage. Keep the actual feature
     # name in the basis and metadata for generation.
     storage = tuple("sum" if m in WIDTHS else m for m in methods)

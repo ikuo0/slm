@@ -14,12 +14,14 @@ def fit_idf(data, window):
 
 
 class HashHistory:
-    def __init__(self, width, idf):
+    def __init__(self, width, idf, columns=None):
+        self.columns = columns
         self.idf = idf
         self.state = np.zeros(width, dtype=np.float64)
 
     def add(self, token):
-        self.state[token % len(self.state)] += self.idf[token]
+        column = token % len(self.state) if self.columns is None else self.columns[token]
+        self.state[column] += self.idf[token]
 
     def row(self):
         # Normalization in process_row is in-place. Never change the running sum.

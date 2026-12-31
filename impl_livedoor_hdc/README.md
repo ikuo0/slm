@@ -1,5 +1,7 @@
 # livedoor の次トークン予測
 
+[Gen5 試験結果　TF-IDFハッシュ3条件の学習と生成](gen5_results/gen5_report.md)
+
 [Gen5　DWBoW32＋TF-IDFハッシュの3条件](gen5_test.md) ／ [別PCでの実行・引き継ぎ](gen5_handoff.md)
 
 [パラメータ選定記録と第4世代の18条件](parameter_report.md) に旧実験の結果と選定根拠を集約した。

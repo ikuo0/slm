@@ -47,6 +47,13 @@ def execute(
             files = dict(files, predictions="predictions.json")
         if stage == "SR8100" and args.top_n is not None:
             files = dict(predictions="predictions.json")
+        if stage == "SR2000":
+            keys = [k for k in paths if k.startswith("feature_")]
+            if keys:
+                inputs = [*keys, *inputs[1:]]
+                if not paths["basis"].is_file() and not getattr(args, "input_basis", None):
+                    inputs = [k for k in inputs if k != "basis"]
+                    files.pop("predictions", None)
         record["inputs"] = [info(paths[k]) for k in inputs]
         paths.update({k: directory / v for k, v in files.items()})
         context = directory / "context.json"
@@ -96,6 +103,8 @@ def main(stage: str, run: Stage, argv: list[str] | None = None) -> None:
 
         add_training_options(parser)
     if stage == "SR2000":
+        parser.add_argument("--feature", type=Path, action="append",
+                            help="入力列の順に繰り返し指定する .npy / .npz")
         parser.add_argument("--input-basis", type=Path)
         parser.add_argument("--prompt", default="当連結会計年度における")
     if stage == "SR8100":
@@ -143,4 +152,9 @@ def main(stage: str, run: Stage, argv: list[str] | None = None) -> None:
             override = getattr(args, "input_" + key, None)
             if override:
                 paths[key] = override.resolve()
+    if stage == "SR2000" and args.feature:
+        if args.resume or args.input_x:
+            parser.error("--feature は --resume、--input-x と併用できません")
+        paths.pop("x", None)
+        paths.update({f"feature_{i}": p.resolve() for i, p in enumerate(args.feature)})
     execute(stage, run, args, paths)

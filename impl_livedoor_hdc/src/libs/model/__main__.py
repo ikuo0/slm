@@ -19,7 +19,9 @@ commands = parser.add_subparsers(required=True)
 training = commands.add_parser("train")
 training.set_defaults(func=train)
 add_training_options(training)
-training_files = ("input-x", "input-y", "input-sp", "output-model")
+training.add_argument("--feature", dest="xfeats", action="append", type=Path,
+                      help="入力列の順に繰り返し指定する .npy / .npz")
+training_files = ("input-y", "input-sp", "output-model")
 for name in training_files:
     training.add_argument("--" + name, type=Path)
 training.add_argument("--output-metadata", type=Path, required=True)
@@ -41,7 +43,7 @@ func = args.pop("func")
 if (
     func is train
     and not args["resume"]
-    and any(args[name.replace("-", "_")] is None for name in training_files)
+    and (not args["xfeats"] or any(args[name.replace("-", "_")] is None for name in training_files))
 ):
     parser.error("新規学習には X、Y、SentencePiece、モデル保存先が必要です")
 print(func(**args))

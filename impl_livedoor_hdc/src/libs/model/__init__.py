@@ -17,7 +17,8 @@ import sentencepiece as sp
 from . import elm
 from ..features import DEFAULT_HDC_CONTEXT_LENGTH, Context
 from ..features.shards import ShardedMatrix
-from ..features.gen4 import SplitContext, load_matrix
+from ..features.gen4 import SplitContext
+from ..features.columns import load_features
 from ..tokenize_text import WINDOW, encode_context
 
 DEFAULT_BATCH_SIZE = 8192
@@ -479,7 +480,7 @@ def _gpu_epoch(model, train_step, x, y, order, batch_size):
 
 
 def train(
-    input_x: Path,
+    xfeats: list[Path] | Path,
     input_y: Path,
     input_sp: Path,
     output_model: Path,
@@ -499,7 +500,8 @@ def train(
         state = json.loads(output_metadata.read_text())
         for key in ("start", "end", "seconds", "inputs", "outputs", "prediction"):
             state.pop(key, None)
-        input_x, input_y, input_sp, output_model = map(Path, state["training_paths"])
+        xfeats = list(map(Path, state["features"]))
+        input_y, input_sp, output_model = map(Path, state["training_paths"])
         epochs = state["epochs"]
         completed = len(state["history"])
         print(f"再開先 {output_model}（{completed}/{epochs} エポック完了）", flush=True)
@@ -514,9 +516,12 @@ def train(
     else:
         if epochs < 1:
             raise ValueError("epochs は1以上です")
+        if isinstance(xfeats, Path):
+            xfeats = [xfeats]
         state = dict(
+            features=[str(Path(p).resolve()) for p in xfeats],
             training_paths=[
-                str(p.resolve()) for p in (input_x, input_y, input_sp, output_model)
+                str(p.resolve()) for p in (input_y, input_sp, output_model)
             ],
             epochs=epochs,
             history=[],
@@ -528,7 +533,7 @@ def train(
         batch_size = state.get("batch_size", 256) if resume else DEFAULT_BATCH_SIZE
     batch_size = _positive_int(batch_size)
     state["batch_size"] = batch_size
-    x, y = load_matrix(input_x), np.load(input_y)
+    x, y = load_features(xfeats), np.load(input_y)
     if x.shape[0] != len(y):
         raise ValueError("特徴量とラベルの件数が一致しません")
     state["feature_shards"] = x.count if isinstance(x, ShardedMatrix) else 1

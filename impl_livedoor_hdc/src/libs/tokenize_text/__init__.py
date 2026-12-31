@@ -32,6 +32,16 @@ def run(
     docs = {key: text.strip() for key, text in rows if text.strip()}
     if not docs:
         raise ValueError("livedoor の正規化済み文書がありません")
+    fit_tokenizer(docs, output_sp, vocab_size)
+    codec = sp.SentencePieceProcessor(model_file=str(output_sp))
+    data = tokenize_documents(codec, docs)
+    output_tokens.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
+    return dict(
+        documents=len(docs), tokens=sum(map(len, data["documents"].values())), vocab=len(codec)
+    )
+
+
+def fit_tokenizer(docs, output_sp, vocab_size):
     with output_sp.open("wb") as writer:
         sp.SentencePieceTrainer.train(
             sentence_iterator=(
@@ -46,14 +56,10 @@ def run(
             max_sentence_length=65536,
             minloglevel=1,
         )
-    codec = sp.SentencePieceProcessor(model_file=str(output_sp))
+
+
+def tokenize_documents(codec, docs):
     tokens = {
         key: encode_context(codec, doc) + [codec.eos_id()] for key, doc in docs.items()
     }
-    data = dict(
-        vocab=len(codec), bos=codec.bos_id(), eos=codec.eos_id(), documents=tokens
-    )
-    output_tokens.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
-    return dict(
-        documents=len(tokens), tokens=sum(map(len, tokens.values())), vocab=len(codec)
-    )
+    return dict(vocab=len(codec), bos=codec.bos_id(), eos=codec.eos_id(), documents=tokens)
