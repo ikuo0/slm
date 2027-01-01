@@ -1,5 +1,6 @@
 """Run matched sampling trials using empty prompts and independent per-article RNGs."""
 import csv
+import time
 import json
 import re
 import sys
@@ -57,28 +58,34 @@ def evaluate(rows, name):
                 per_10k=round(10000 * sum(repeat) / max(1, sum(sizes)), 3))
 
 
-def main(name):
+def main(name, gen7=None):
     import tensorflow as tf
     from libs.features.gen4 import SplitContext
 
     gpu = tf.config.list_physical_devices("GPU")[0]
     tf.config.set_logical_device_configuration(
         gpu, [tf.config.LogicalDeviceConfiguration(memory_limit=1536)])
-    out = BASE / "sampling" / name
+    out = gen7 / name if gen7 else BASE / "sampling" / name
     out.mkdir(parents=True, exist_ok=True)
     src = G6 / name if name == "G6-RATIO6" else out
     assert len(json.loads((src / "SR2000/metadata.json").read_text())["history"]) == 30
-    codec = sp.SentencePieceProcessor(model_file=str(G6 / "shared/SR1000/tokenizer.model"))
-    with np.load(src / "SR1100/basis.npz") as b:
+    tokenizer = gen7 / "shared/tokenizer.model" if gen7 else G6 / "shared/SR1000/tokenizer.model"
+    codec = sp.SentencePieceProcessor(model_file=str(tokenizer))
+    with np.load(src / ("basis.npz" if gen7 else "SR1100/basis.npz")) as b:
         basis = b["vectors"], b["projection"], json.loads(str(b["split"])), b.get("idf")
-    model = tf.keras.models.load_model(src / "SR2000/model.keras", compile=False)
+    checkpoint = src / "SR2000/model.keras"
+    if gen7:
+        state = json.loads((src / "SR2000/metadata.json").read_text())
+        checkpoint = src / "SR2000" / state["best_file"]
+    model = tf.keras.models.load_model(checkpoint, compile=False)
     last = model.layers[-1]
     assert last.activation.__name__ == "softmax"
     last.activation = tf.keras.activations.linear
     predict = tf.function(lambda x: model(x, training=False),
                           input_signature=[tf.TensorSpec([None, model.input_shape[-1]], tf.float32)])
     summary = []
-    for i, params in enumerate(TRIALS):
+    for i in ((6, 8) if gen7 else range(len(TRIALS))):
+        params = TRIALS[i]
         folder = out / f"P{i}"
         folder.mkdir(exist_ok=True)
         result = folder / "samples.json"
@@ -88,10 +95,15 @@ def main(name):
             ctx = [SplitContext(*basis) for _ in rng]
             sequences = [[] for _ in rng]
             active = list(range(100))
+            predict(np.stack([c.row() for c in ctx])).numpy()
+            selection = 0.0
+            draws = 0
+            start = time.perf_counter()
             for step in range(LIMIT):
                 logits = predict(np.stack([ctx[j].row() for j in active])).numpy()
                 pending = []
                 for j, z in zip(active, logits):
+                    clock = time.perf_counter()
                     ids, weights = distribution(z, sequences[j], params)
                     token = int(rng[j].choice(ids, p=weights))
                     if token != codec.eos_id():
@@ -103,6 +115,9 @@ def main(name):
                     print(i, step, len(active), flush=True)
                 if not active:
                     break
+            elapsed = time.perf_counter() - start
+            timing = dict(seconds=elapsed, tokens_s=sum(map(len, sequences))/elapsed,
+                          selection_us=selection*1e6/draws)
             nl = codec.piece_to_id("<n>")
             rows = [dict(tokens=len(s), eos=len(s) < LIMIT,
                          text=codec.decode([nl, *s])[3:].replace("<n>", "\n"))
@@ -110,11 +125,12 @@ def main(name):
             (folder / "generated.txt").write_text("\n\n".join(
                 f"SAMPLE{j}: {r['text']}" for j, r in enumerate(rows, 1)))
             tmp = result.with_suffix(".tmp")
-            tmp.write_text(json.dumps(dict(seed=SEED, params=params, samples=rows), ensure_ascii=False))
+            tmp.write_text(json.dumps(dict(seed=SEED, params=params, samples=rows, timing=timing), ensure_ascii=False))
             tmp.replace(result)
         data = json.loads(result.read_text())
         assert tuple(data["params"]) == params and len(data["samples"]) == 100
         summary.append(evaluate(data["samples"], folder.name))
+        summary[-1].update(data.get("timing", {}))
         print(summary[-1], flush=True)
         with (out / "summary.csv").open("w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=summary[0])

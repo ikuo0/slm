@@ -99,7 +99,7 @@ def write_split(root, split, data, columns, idf):
                         writer.flush(row, normalize=True)
 
 
-def prepare(db, root):
+def prepare_corpus(db, root):
     with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         rows = conn.execute("SELECT source_key, normalized FROM texts "
                             "WHERE source_category='livedoor' ORDER BY source_key")
@@ -120,6 +120,12 @@ def prepare(db, root):
     columns = fit_columns(training, shared)
     idf = fit_idf(training, WINDOW)
     np.save(shared / "idf.npy", idf)
+    return codec, training, valid, columns, idf
+
+
+def prepare(db, root):
+    codec, training, valid, columns, idf = prepare_corpus(db, root)
+    shared = root / "shared"
     vectors = np.empty((len(codec), 0), dtype=np.int8)
     counts = np.load(shared / "frequency.npy")
     ranking = np.load(shared / "ranking.npy")

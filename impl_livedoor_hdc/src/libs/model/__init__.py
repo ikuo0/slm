@@ -492,6 +492,7 @@ def train(
     patience: int = DEFAULT_PATIENCE,
     batch_size: int | None = None,
     learn_options: LearnOptions = LearnOptions(),
+    epoch_end: Callable | None = None,
 ) -> dict:
     import tensorflow as tf
     from tensorflow import keras
@@ -644,6 +645,9 @@ def train(
         improvement = state.get("last_loss", float("inf")) - metrics["loss"]
         state["stale"] = state["stale"] + 1 if improvement < state["min_delta"] else 0
         state["last_loss"] = metrics["loss"]
+        if epoch_end is not None:
+            metrics["train_seconds"] = time.monotonic() - start_time
+            epoch_end(model, epoch + 1, state, metrics)
         state["history"].append(metrics)
         _save_checkpoint(model, output_model, output_metadata, state)
     return state
