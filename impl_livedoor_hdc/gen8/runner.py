@@ -2,6 +2,11 @@
 import argparse
 import json
 import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import sentencepiece as sp
 import time
 from pathlib import Path
 
@@ -13,6 +18,7 @@ from experiment_scripts.sampling.run import LIMIT, SEED, TRIALS, distribution, e
 from libs.features.gen4 import RATIO6_SCALE
 from libs.features.gen7 import prepare_corpus
 from pipelines.common import configure_gpu
+from gen8 import ae
 from libs.tokenize_text import WINDOW, tokenize_documents
 
 
@@ -149,44 +155,39 @@ def dense_context(xs, vocab, branch):
     return tf.scatter_nd(indices, tf.boolean_mask(values, keep), [tf.size(lengths), vocab])
 
 
-def encoder(vocab):
-    return keras.Sequential([keras.Input((vocab,)), keras.layers.Dense(LATENT, activation="relu")])
+def encoder(vocab, activation="leaky_relu"):
+    act = keras.layers.LeakyReLU(negative_slope=.1) if activation == "leaky_relu" else "relu"
+    return keras.Sequential([keras.Input((vocab,)), keras.layers.Dense(LATENT, activation=act)])
 
 
-def pretrain(data, folder, batch, epochs, only=None):
-    # Train one autoencoder at a time. Only training articles enter this stage.
+def context(tokens, pos, lengths, vocab, bos, branch):
+    xs = features(tokens, pos, lengths, vocab, bos, False)
+    return dense_context(xs, vocab, branch)
+
+
+def pretrain(data, folder, batch, epochs, only=None, *, validation, work=None):
+    config = folder / "ae.json"
+    settings = dict(activation="leaky_relu", slope=.1, weight=10, target="sqrt",
+                    sample_fraction=.25, seed=42, latent=LATENT)
+    if config.exists():
+        if json.loads(config.read_text()) != settings:
+            raise ValueError("AE settings changed")
+    else:
+        if list(folder.glob("*.weights.h5")):
+            raise ValueError("Cannot overwrite legacy encoders")
+        config.write_text(json.dumps(settings, indent=2))
     for branch, name in enumerate(("recent", "past")):
-        if only is not None and name != only:
-            continue
-        keras.backend.clear_session()
-        keras.utils.set_random_seed(42)
-        ds, tokens = dataset(data, batch, True, prefetch=False)
-
-        def reconstruct(inputs, label):
-            pos, lengths = inputs
-            xs = features(tokens, pos, lengths, data["vocab"], data["bos"], False)
-            x = dense_context(xs, data["vocab"], branch)
-            return x, x
-
-        enc = encoder(data["vocab"])
-        ae = keras.Sequential([enc, keras.layers.Dense(data["vocab"]),
-                               keras.layers.Activation("linear", dtype="float32")])
-        ae.compile(keras.optimizers.Adam(.001), loss="mse",
-                   jit_compile=bool(tf.config.list_physical_devices("GPU")))
-        print("Pretrain", name, flush=True)
-        ae.fit(ds.map(reconstruct).prefetch(1), epochs=epochs, verbose=2, shuffle=False,
-               callbacks=[keras.callbacks.TerminateOnNaN(),
-                          keras.callbacks.CSVLogger(folder / f"{name}.csv")])
-        if not np.isfinite(ae.history.history["loss"][-1]):
-            raise ValueError("Non-finite reconstruction loss")
-        enc.save_weights(folder / f"{name}.weights.h5")
-        del enc, ae, ds, tokens
+        if only is None or only == name:
+            ae.fit_branch(data, validation, folder, batch, epochs, branch, encoder,
+                          context, work or folder / "checkpoints")
 
 
 def load_encoders(folder, vocab):
+    config = folder / "ae.json"
+    activation = json.loads(config.read_text())["activation"] if config.exists() else "relu"
     pair = []
     for name in ("recent", "past"):
-        enc = encoder(vocab)
+        enc = encoder(vocab, activation)
         enc.load_weights(folder / f"{name}.weights.h5")
         enc.trainable = False
         pair.append(enc)
@@ -342,40 +343,117 @@ def sample(model, codec, ratio, count, limit, pair=None):
             for i, h in enumerate(histories)]
 
 
+def restore_corpus(root, db):
+    saved = root / "shared"
+    codec = sp.SentencePieceProcessor(model_file=str(saved / "tokenizer.model"))
+    split = json.loads((saved / "split.json").read_text())
+    if len(codec) != 24576 or [len(split[k]) for k in ("train", "valid")] != [6630, 737]:
+        raise ValueError("Unexpected corpus or vocabulary")
+    with sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True) as conn:
+        docs = {k: v.strip() for k, v in conn.execute(
+            "SELECT source_key, normalized FROM texts WHERE source_category='livedoor'") if v.strip()}
+    if set(split["train"] + split["valid"]) != set(docs) or len(docs) != 7367:
+        raise ValueError("Saved split does not match database")
+    return (codec, *(tokenize_documents(codec, {k: docs[k] for k in split[key]})
+                     for key in ("train", "valid")))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--db", type=Path, default=Path("_data/impl_preprocessing/texts.sqlite3"))
+    parser.add_argument("--db", type=Path)
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--batch", type=int, default=4096)
-    parser.add_argument("--ae-batch", type=int, default=512)
-    parser.add_argument("--ae-epochs", type=int, default=1)
+    parser.add_argument("--batch", type=int)
+    parser.add_argument("--ae-batch", type=int)
+    parser.add_argument("--ae-epochs", type=int, choices=range(1, 21))
+    parser.add_argument("--reuse-shared", type=Path)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--branch", choices=("recent", "past"), help=argparse.SUPPRESS)
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument("--pretrain-only", action="store_true")
+    stages.add_argument("--skip-pretrain", action="store_true")
     args = parser.parse_args()
-    if min(args.batch, args.ae_batch, args.ae_epochs) <= 0:
-        parser.error("Batch sizes and epochs must be positive")
+    root = args.out or Path("_ex_data/impl_livedoor_hdc") / (
+        "gen8-quarter-smoke" if args.smoke else "gen8-quarter")
+    shared = root / "autoencoder"
+    settings = root / "settings.json"
+    if args.resume:
+        cfg = json.loads(settings.read_text())
+        if cfg.get("scheme") != "quarter-v1" or args.reuse_shared:
+            parser.error("Incompatible output directory or split")
+        if args.db and str(args.db.resolve()) != cfg["db"]:
+            parser.error("Database changed")
+        args.smoke = cfg["epochs"] == 1
+    else:
+        if args.skip_pretrain or args.branch:
+            parser.error("This stage requires --resume")
+        db = args.db or Path("_data/impl_preprocessing/texts.sqlite3")
+        cfg = dict(scheme="quarter-v1", db=str(db.resolve()), batch=args.batch or 4096,
+                   ae_batch=args.ae_batch or 512, ae_epochs=1 if args.smoke else 20,
+                   epochs=1 if args.smoke else 30, trials=[t[0] for t in TRIALS_G8],
+                   work=str((Path("tmp/gen8_work") / root.resolve().as_posix().lstrip("/")).resolve()))
+        root.mkdir(parents=True, exist_ok=False)
+        shared.mkdir()
+        Path(cfg["work"]).mkdir(parents=True, exist_ok=False)
+        if args.reuse_shared:
+            (root / "shared").mkdir()
+            for filename in ("split.json", "tokenizer.model"):
+                shutil.copy2(args.reuse_shared / filename, root / "shared" / filename)
+        else:
+            prepare_corpus(db, root)
+        settings.write_text(json.dumps(cfg, indent=2))
+    work = Path(cfg["work"])
+    if not work.is_dir():
+        raise ValueError("Missing Linux work directory")
+    epochs = cfg["epochs"]
+    args.batch = args.batch if args.batch is not None else cfg["batch"]
+    args.ae_batch = args.ae_batch if args.ae_batch is not None else cfg["ae_batch"]
+    if min(args.batch, args.ae_batch) <= 0:
+        parser.error("Batch sizes must be positive")
+    if args.ae_epochs and args.ae_epochs != cfg["ae_epochs"]:
+        parser.error("Use 20 AE epochs for production or --smoke for one")
+    if not args.branch and not args.skip_pretrain:
+        for name in ("recent", "past"):
+            for batch in sorted({args.ae_batch, *[n for n in (256, 128) if n < args.ae_batch]}, reverse=True):
+                cmd = [sys.executable, "-u", __file__, "--out", str(root), "--resume",
+                       "--branch", name, "--ae-batch", str(batch)]
+                oom = False
+                with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True) as child:
+                    for line in child.stdout:
+                        print(line, end="", flush=True)
+                        oom |= any(k in line.lower() for k in ("out of memory", "resource_exhausted",
+                                                               "oom when", "failed to allocate"))
+                if not child.returncode:
+                    break
+                if not oom:
+                    raise SystemExit(child.returncode)
+                print(f"OOM {name} batch={batch}", flush=True)
+            else:
+                raise RuntimeError("AE batch retries exhausted")
+        if args.pretrain_only:
+            print("Both encoders complete. Stopped before cache generation.", flush=True)
+            return
+
     configure_gpu(int(os.environ.get("GPU_MIB", 3072)))
-    print("Batch size:", args.batch)
-    root = args.out or Path("_ex_data/impl_livedoor_hdc") / ("gen8-four-smoke" if args.smoke else "gen8")
-    root.mkdir(parents=True, exist_ok=False)
-    codec, training, valid, _, _ = prepare_corpus(args.db, root)
-    validation = tokenize_documents(codec, valid)
+    if tf.config.list_physical_devices("GPU"):
+        keras.mixed_precision.set_global_policy("mixed_float16")
+    codec, training, validation = restore_corpus(root, Path(cfg["db"]))
     if args.smoke:
         for data in (training, validation):
             data["documents"] = dict(list(data["documents"].items())[:4])
-    if tf.config.list_physical_devices("GPU"):
-        keras.mixed_precision.set_global_policy("mixed_float16")
-    shared = root / "autoencoder"
-    shared.mkdir()
-    epochs = 1 if args.smoke else 30
-    ae_epochs = 1 if args.smoke else args.ae_epochs
-    (root / "settings.json").write_text(json.dumps(dict(
-        batch=args.batch, ae_batch=args.ae_batch, ae_epochs=ae_epochs, epochs=epochs,
-        trials=[name for name, _, _ in TRIALS_G8]), indent=2))
-    pretrain(training, shared, args.ae_batch, ae_epochs)
-    keras.backend.clear_session()
+    if args.branch:
+        pretrain(training, shared, args.ae_batch, cfg["ae_epochs"], only=args.branch,
+                 validation=validation, work=work / "checkpoints")
+        return
+    for name in ("recent", "past"):
+        if len((shared / f"{name}.csv").read_text().splitlines()) != cfg["ae_epochs"] + 1:
+            raise ValueError(f"Incomplete AE: {name}")
     pair = load_encoders(shared, len(codec))
-    cache_split(shared / "train", training, pair, args.ae_batch, True)
-    cache_split(shared / "valid", validation, pair, args.ae_batch, False)
+    cache = work / "cache"
+    cache.mkdir()
+    cache_split(cache / "train", training, pair, args.ae_batch, True)
+    cache_split(cache / "valid", validation, pair, args.ae_batch, False)
     del pair
 
     summary = []
@@ -390,8 +468,8 @@ def main():
             model.compile(keras.optimizers.Adam(.001),
                           loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
                           metrics=["accuracy"], jit_compile=bool(tf.config.list_physical_devices("GPU")))
-            fit_predictor(model, cached_dataset(shared / "train", args.batch, ratio, True),
-                          cached_dataset(shared / "valid", args.batch, ratio, False), epochs, folder)
+            fit_predictor(model, cached_dataset(cache / "train", args.batch, ratio, True),
+                          cached_dataset(cache / "valid", args.batch, ratio, False), epochs, folder)
         else:
             train(model, (training, validation), ratio, args.batch, epochs, folder)
         pair = load_encoders(shared, len(codec)) if compressed else None

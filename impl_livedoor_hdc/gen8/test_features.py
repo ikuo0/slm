@@ -66,7 +66,7 @@ class Gen8Test(unittest.TestCase):
         data = dict(documents={"a": doc}, vocab=8, bos=1)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            g.pretrain(data, root, 16, 1)
+            g.pretrain(data, root, 16, 1, validation=data)
             pair = g.load_encoders(root, 8)
             self.assertTrue(all(not enc.trainable for enc in pair))
             g.cache_split(root / "valid", data, pair, 16, False)
@@ -83,3 +83,37 @@ class Gen8Test(unittest.TestCase):
             for ratio in (True, False):
                 model = g.build_cached(8, ratio)
                 self.assertEqual(model(extra if ratio else base).shape, (40, 8))
+
+    def test_position_cycle(self):
+        from gen8.ae import positions
+        for n in (100, 103):
+            parts = [positions(n, i) for i in range(4)]
+            np.testing.assert_array_equal(np.sort(np.concatenate(parts)), np.arange(n))
+            self.assertTrue(all(abs(len(p) - n / 4) < 1 for p in parts))
+            self.assertFalse(np.array_equal(parts[0], positions(n, 4)))
+            np.testing.assert_array_equal(positions(n, 0, True), positions(n, 8, True))
+
+    def test_weighted_mse(self):
+        from gen8.ae import weighted_mse
+        np.testing.assert_allclose(weighted_mse(tf.constant([[0., 2.]]),
+                                               tf.constant([[2., 1.]])), [7.])
+
+    def test_resume_keeps_position_history(self):
+        import csv
+        import tempfile
+        from pathlib import Path
+        from gen8 import runner as g
+        data = dict(documents={"first": [1]*32 + [4]*7 + [2],
+                               "second": [1]*32 + [5]*31 + [2]}, vocab=8, bos=1)
+        tokens, lengths = g.ae.arrays(data)
+        self.assertEqual(len(tokens), 40)
+        self.assertEqual(int(lengths[8]), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for end in (1, 2, 2):
+                g.pretrain(data, root, 16, end, only="recent", validation=data)
+            with (root / "recent.csv").open() as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual([r["epoch"] for r in rows], ["1", "2"])
+            self.assertEqual([r["positions"] for r in rows], ["10", "10"])
+            self.assertTrue((root / "recent.weights.h5").exists())

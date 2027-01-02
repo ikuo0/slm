@@ -11,10 +11,14 @@
 
 ## 事前NN圧縮の共有
 
-1. 訓練記事だけで直近用・過去用のオートエンコーダを各1回学習する。各モデルは24,576 → 2,048（ReLU）→ 24,576（線形）で、入力自身の再構成MSEをAdamで最小化する。既定は `--ae-epochs 1 --ae-batch 512`。RATIO6と予測対象トークンは圧縮に使わない。
-2. Encoderを固定し、訓練・検証それぞれを一度だけ変換する。`autoencoder/` に各Encoderの重みと履歴、`train/` と `valid/` に各最大100分割のキャッシュを保存する。各行はfloat16の4,096列、本文長と正解トークンID（各int32）。約452万件で合計約35 GiB。訓練用は保存前にもシャッフルする。
+1. 直近用と過去用は別プロセスで逐次学習する。各AEは24,576 → 2,048（LeakyReLU、負勾配0.1）→ 24,576（線形）。入力は元のDWBoW、復元対象だけを平方根変換し、非ゼロ要素を10倍にしたMSEを最小化する。RATIO6と予測対象IDは入力に含めない。
+2. 各記事のBOS接頭辞を除き、本文先頭からEOSまでの予測位置を全記事分まとめてシャッフルし4等分する。1 epochで1区画、4 epochで全位置を1回ずつ使い、次の周期で再分割する。端数による差は最大1位置。検証位置は別の固定25%。20 epochで各訓練位置を5回使用する。予測モデル用のキャッシュ作成・本学習は全位置が対象。
 3. 先頭2条件は同じファイルを読み、RATIO6ありの条件だけ本文長から6列を追加する。文章予測の学習中にEncoderは更新・再実行しない。生成時は新しい文脈に対して同じ保存済みEncoderを適用する。
 4. 後半2条件は圧縮済みデータを使わず、語彙ごとの特徴を直接Gatherに渡す。
+
+Adamの初期学習率は0.001。検証損失が3 epoch改善しなければ半減し、下限は0.0001。各AEのバッチは512から開始し、メモリ不足時は256、128へ下げて直前の完了epochから続行する。検証のcosineは負の復元値を0に丸めて二乗し、元の尺度に戻した値で計算する。空の過去文脈はcosineの平均から除く。
+
+`autoencoder/` に1始まりの履歴CSVと、各枝の最良Encoderおよび1・5・10・20 epochの重みを保存する。Linux側の作業先は `settings.json` の `work` に記録し、最新のAdam・AE・履歴を `checkpoints/` に置く。`cache/` は事前学習後に最良Encoderで作成する。float16の4,096列と本文長・正解IDを訓練・検証各最大100分割で保存する（約35 GiB）。
 
 ## 実行
 
@@ -27,11 +31,18 @@ PYTHONPATH=impl_livedoor_hdc/src:impl_livedoor_hdc python -m unittest gen8.test_
 # 動作確認。語彙作成後に訓練・検証を各4記事に絞り、1 epoch、2本×最大4トークンを生成
 bash impl_livedoor_hdc/gen8/run.sh --smoke
 
-# 本試験。4条件を順に実行
-bash impl_livedoor_hdc/gen8/run.sh
+# 前回と同じ語彙・記事分割を使い、両AEの20 epoch完了時に停止
+OUT=_ex_data/impl_livedoor_hdc/gen8-quarter
+bash impl_livedoor_hdc/gen8/run.sh --out "$OUT" --reuse-shared _ex_data/impl_livedoor_hdc/gen8/shared --pretrain-only --ae-epochs 20 --ae-batch 512
+
+# AEが中断した場合のみ
+bash impl_livedoor_hdc/gen8/run.sh --out "$OUT" --resume --pretrain-only
+
+# 事前学習の結果を確認後、全件のキャッシュを生成し、4条件を実行
+bash impl_livedoor_hdc/gen8/run.sh --out "$OUT" --resume --skip-pretrain
 ```
 
-入力は `_data/impl_preprocessing/texts.sqlite3`。別のDBは `--db` で指定する。保存先は `_ex_data/impl_livedoor_hdc/gen8`（動作確認は `gen8-four-smoke`）。既存ディレクトリへの上書きや中断再開は行わない。再試行時は `--out _ex_data/impl_livedoor_hdc/gen8-run2` のように新しいパスを指定する。
+入力は `_data/impl_preprocessing/texts.sqlite3`。初回は新規出力先が必要。`--reuse-shared` を省略すると語彙と分割を新規作成する。再開機能はAE事前学習専用で、既存キャッシュは上書きしない。
 
 ## 共通条件
 
