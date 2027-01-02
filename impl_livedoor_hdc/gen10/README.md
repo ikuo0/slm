@@ -1,6 +1,6 @@
 # Gen10 最終試験　SVD 4,096次元での特徴量保存とGPU学習
 
-ノートPCで下記2条件を各30 epoch実行する。目的は、特徴量のint8化でディスク使用量と転送量を減らし、GPUでの復元を含む学習速度と検証精度への影響を測ること。非圧縮条件は[Gen8](../gen8/README.md)に任せる。生成試験と追加条件は実施しない。
+ノートPCで下記2条件を各30 epoch実行する。目的は、特徴量のint8化でディスク使用量と転送量を減らし、GPUでの復元を含む学習速度と検証精度への影響を測ること。非圧縮条件は[Gen8](../gen8/README.md)に任せる。速度比較が完了した後に、各条件の最終モデルから100件ずつ文章を生成する。
 
 | 条件 | 直近 DWBoW32 | 過去 DWBoW∞ | 本文長 | 保存形式 | 推定キャッシュ容量 |
 |---|---:|---:|---:|---|---:|
@@ -37,7 +37,7 @@ GEN10_ROOT="$HOME/slm-gen10" GPU_MIB=3072 BATCH=1024 bash impl_livedoor_hdc/gen1
 8,198入力 → 1,024 ReLU → 1,024 ReLU → 24,576 logits。Adam 0.001、混合精度、XLA。両条件の初期重みとデータ順のseedをそろえる。各30 epoch、早期停止なし。
 
 - `summary.json` でキャッシュ削減率、訓練スループットの変化率、最終検証Top-1の差（INT8−FP16、ポイント）を確認する。
-- `FP16/` と `INT8/` の各 `result.json` に変換時間、学習全体の秒数、検証Loss最良epochとそのACC、最終検証Loss・ACC、ピークメモリを記録する。`history.csv` のepochは0始まり。最良検証Lossの重みを `best.weights.h5` に保存する。
+- `FP16/` と `INT8/` の各 `result.json` に変換時間、学習全体の秒数、検証Loss最良epochとそのACC、最終検証Loss・ACC、ピークメモリを記録する。`history.csv` のepochは0始まり。各epochの検証後にモデルとAdamの状態を `latest.keras` に保存し、保存完了後に前回分を置き換える。各条件で最新1件だけを保持し、最良epochの指標は履歴に残す。読み込み前に `from gen10 import runner` でRestore層を登録する。
 - 学習速度は初回コンパイルを含む1 epoch目を除き、第2〜30 epochの訓練位置数/秒の中央値で比較する。読み込みと復元を含み、検証や重み保存は除く。ピークはTensorFlowが計測したGPU割り当て量。容量削減がそのまま速度向上につながるとは限らない。
 
 ## 動作確認と個別実行
@@ -49,4 +49,8 @@ SMOKE=1 bash impl_livedoor_hdc/gen10/run.sh
 
 動作確認は保存先に `-smoke` を追加し、語彙作成後に訓練16記事、検証3記事、各1 epochへ縮小する。次元数は本試験と同じ。結果は精度や速度の比較には使わない。
 
-一括実行は新規試験用。中断時は同じ環境変数で `bash impl_livedoor_hdc/gen10/run.sh train FP16` のように未完了の工程から個別実行する。順番は prepare → recent → past → cache FP16 → train FP16 → clean FP16 → cache INT8 → train INT8 → clean INT8 → summary。中断したtrainはその条件の第1 epochからやり直す。完了済み条件の再学習には別のGEN10_ROOTを指定する。
+一括実行は新規試験用。中断時は同じ環境変数で `bash impl_livedoor_hdc/gen10/run.sh train FP16` のように未完了の工程から個別実行する。順番は prepare → recent → past → cache FP16 → train FP16 → clean FP16 → cache INT8 → train INT8 → clean INT8 → summary → sample FP16 → sample INT8。中断したtrainはその条件の第1 epochからやり直す。完了済み条件の再学習には別のGEN10_ROOTを指定する。
+
+## 文章生成
+
+両条件とも空プロンプト、Gen8と同じP6、同じ記事別乱数シードを用いる。FP16とINT8で同じ射影基底を使い、INT8では生成時も128列単位の量子化と復元を行う。各条件の `samples.json` と `generated.txt` に100件、`sampling_summary.json` に集計を保存する。動作確認は各2件、最大4トークン。生成だけを再実行するときは学習時と同じ環境で `bash impl_livedoor_hdc/gen10/run.sh sample FP16` または `bash impl_livedoor_hdc/gen10/run.sh sample INT8` を使う。

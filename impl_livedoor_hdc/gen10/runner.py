@@ -194,7 +194,12 @@ def dataset(mode, split):
                                num_parallel_calls=2).prefetch(1)
 
 
+@tf.keras.utils.register_keras_serializable(package='gen10')
 class Restore(tf.keras.layers.Layer):
+    def __init__(self, **kwargs):
+        kwargs['autocast'] = False
+        super().__init__(**kwargs)
+
     def call(self, inputs):
         x = inputs['features']
         if 'scales' in inputs:
@@ -248,10 +253,13 @@ def train(mode):
             logs['tokens_s'] = n / self.training
             logs['peak_mib'] = tf.config.experimental.get_memory_info('GPU:0')['peak'] / 2**20
 
+            # Keep the previous checkpoint intact until the new archive is complete.
+            tmp = folder / '.latest.tmp.keras'
+            self.model.save(tmp)
+            tmp.replace(folder / 'latest.keras')
+
     callbacks = [
         Timing(),
-        tf.keras.callbacks.ModelCheckpoint(folder / 'best.weights.h5', monitor='val_loss',
-                                           save_best_only=True, save_weights_only=True),
         tf.keras.callbacks.CSVLogger(folder / 'history.csv'),
     ]
     start = time.monotonic()
@@ -260,7 +268,7 @@ def train(mode):
     elapsed = time.monotonic()-start
     with (folder / 'history.csv').open() as stream:
         rows = list(csv.DictReader(stream))
-    if len(rows) != EPOCHS or not (folder / 'best.weights.h5').exists():
+    if len(rows) != EPOCHS or not (folder / 'latest.keras').exists():
         raise ValueError('Training incomplete')
     best = min(rows, key=lambda r: float(r['val_loss']))
     timed = rows[1:] or rows
@@ -275,6 +283,67 @@ def train(mode):
                   cache=json.loads((folder / 'cache.json').read_text()))
     (folder / 'result.json').write_text(json.dumps(result, indent=2))
     print(result)
+
+
+def sample(mode):
+    import sentencepiece as sp
+    from experiment_scripts.sampling.run import LIMIT, SEED, TRIALS, distribution, evaluate
+
+    folder = ROOT / mode
+    if json.loads((folder / 'result.json').read_text())['epochs'] != EPOCHS:
+        raise ValueError('Training incomplete')
+    codec = sp.SentencePieceProcessor(model_file=str(ROOT / 'shared/tokenizer.model'))
+    model = tf.keras.models.load_model(folder / 'latest.keras', compile=False)
+    basis_pair = []
+    for name in ('recent', 'past'):
+        with np.load(ROOT / f'{name}.npz') as f:
+            basis_pair.append(tf.constant(f['w'], tf.float16))
+
+    @tf.function(input_signature=[tf.TensorSpec([None, None], tf.int32)])
+    def predict(history):
+        # One trailing BOS per row gives context() a valid target position at n=0.
+        n = tf.shape(history)[1]
+        size = tf.shape(history)[0]
+        pos = tf.range(size) * (n + 1) + n
+        tokens = tf.reshape(tf.pad(history, [[0, 0], [0, 1]], constant_values=codec.bos_id()), [-1])
+        lengths = tf.fill(tf.shape(tokens), n)
+        parts = []
+        for past, w in zip((False, True), basis_pair):
+            x = context(tokens, lengths, codec.bos_id(), pos, past)
+            parts.append(tf.cast(x, tf.float16) @ w)
+        values = tf.concat(parts, 1)
+        inputs = {'length': tf.fill([size, 1], n), 'features': values}
+        if mode == 'INT8':
+            inputs['features'], inputs['scales'] = quantize(values)
+        return model(inputs, training=False)
+
+    count, limit = (2, 4) if SMOKE else (100, LIMIT)
+    histories = [[] for _ in range(count)]
+    rng = [np.random.default_rng([SEED, i]) for i in range(count)]
+    active = list(range(count))
+    for step in range(limit):
+        logits = predict(tf.constant([histories[i] for i in active], tf.int32)).numpy()
+        pending = []
+        for i, z in zip(active, logits):
+            z[codec.bos_id()] = -np.inf
+            ids, probs = distribution(z, histories[i], TRIALS[6])
+            token = int(rng[i].choice(ids, p=probs))
+            if token != codec.eos_id():
+                histories[i].append(token)
+                pending.append(i)
+        active = pending
+        if step % 500 == 0:
+            print(mode, 'P6', step, 'remaining', len(active))
+        if not active:
+            break
+    rows = [dict(tokens=len(h), eos=i not in active, text=codec.decode(h).replace('<n>', '\n'))
+            for i, h in enumerate(histories)]
+    (folder / 'samples.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2))
+    (folder / 'generated.txt').write_text('\n\n'.join(
+        f"SAMPLE{i}: {r['text']}" for i, r in enumerate(rows, 1)))
+    stats = dict(evaluate(rows, mode), epoch=EPOCHS, sampling='P6', seed=SEED)
+    (folder / 'sampling_summary.json').write_text(json.dumps(stats, indent=2))
+    print(stats)
 
 
 def clean(mode):
@@ -298,10 +367,10 @@ def summarize():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('stage', choices=['prepare', 'recent', 'past', 'cache', 'train', 'clean', 'summary'])
+    parser.add_argument('stage', choices=['prepare', 'recent', 'past', 'cache', 'train', 'clean', 'sample', 'summary'])
     parser.add_argument('mode', choices=['FP16', 'INT8'], nargs='?')
     args = parser.parse_args()
-    if args.stage in ('cache', 'train', 'clean') and not args.mode:
+    if args.stage in ('cache', 'train', 'clean', 'sample') and not args.mode:
         parser.error('Specify FP16 or INT8')
     settings = dict(smoke=SMOKE, batch=BATCH, epochs=EPOCHS)
     path = ROOT / 'settings.json'
@@ -322,6 +391,8 @@ def main():
         if (ROOT / f'{args.stage}.npz').exists():
             raise FileExistsError('Do not change shared basis between trials')
         basis(args.stage == 'past')
+    elif args.stage == 'sample':
+        sample(args.mode)
     elif args.stage == 'cache':
         cache(args.mode)
     elif args.stage == 'train':

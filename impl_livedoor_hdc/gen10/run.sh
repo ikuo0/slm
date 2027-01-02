@@ -24,4 +24,7 @@ else
         stage clean "$mode"
     done
     stage summary
+    for mode in FP16 INT8; do
+        stage sample "$mode"
+    done
 fi
