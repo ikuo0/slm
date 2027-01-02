@@ -54,3 +54,17 @@ SMOKE=1 bash impl_livedoor_hdc/gen10/run.sh
 ## 文章生成
 
 両条件とも空プロンプト、Gen8と同じP6、同じ記事別乱数シードを用いる。FP16とINT8で同じ射影基底を使い、INT8では生成時も128列単位の量子化と復元を行う。各条件の `samples.json` と `generated.txt` に100件、`sampling_summary.json` に集計を保存する。動作確認は各2件、最大4トークン。生成だけを再実行するときは学習時と同じ環境で `bash impl_livedoor_hdc/gen10/run.sh sample FP16` または `bash impl_livedoor_hdc/gen10/run.sh sample INT8` を使う。
+
+## 追加試験　INT8＋過去文脈IDF
+
+前2条件の結果を既定の保存先に残した状態で、リポジトリ直下から `bash impl_livedoor_hdc/gen10/run_idf.sh` を実行する。新規保存先は `_ex_data/impl_livedoor_hdc/gen10-idf/`。キャッシュはLinux側の `tmp/gen10_laptop/idf-cache/` に置く。出力先が存在する場合は停止する。
+
+訓練記事から求めたIDFを前回の保存値と照合する。直近基底は流用し、過去側だけ距離減衰にIDFを掛けて語彙ごとに加算し、0.5 × log1pを適用してSVD基底を再計算する。キャッシュ作成・生成も同じ処理を通す。INT8のみ30 epoch学習し、最終モデルでP6を100件生成した後、`gen10_comparison.md` を作成する。
+
+レポートの再集計には `python impl_livedoor_hdc/gen10/compare_idf.py _ex_data/impl_livedoor_hdc/gen10 _ex_data/impl_livedoor_hdc/gen10-idf` を使う。
+
+## 追加試験　INT8＋過去SVD残差
+
+通常のINT8およびIDF試験完了後に `bash impl_livedoor_hdc/gen10/run_residual.sh` を実行する。既存の分割・語彙と直近基底を流用し、過去文脈はIDFなしの通常のDWBoW∞を使う。非中心化SVDの近似空間4,352次元のうち上位256成分を捨て、第257〜4,352成分を使用する。残差の再正規化はしない。出力先は `_ex_data/impl_livedoor_hdc/gen10-residual/`。既存のモデルは上書きしない。
+
+学習30 epoch、P6生成100件の後、4条件の比較を `gen10_comparison.md` に保存する。再集計には `python impl_livedoor_hdc/gen10/compare_residual.py _ex_data/impl_livedoor_hdc/gen10 _ex_data/impl_livedoor_hdc/gen10-residual` を使う。

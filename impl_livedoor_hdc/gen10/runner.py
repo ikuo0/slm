@@ -43,7 +43,7 @@ def corpus(split):
 
 
 @tf.function
-def context(tokens, lengths, bos, pos, past):
+def context(tokens, lengths, bos, pos, past, idf=None):
     n = tf.gather(lengths, pos)
     size = tf.size(n)
     if past:
@@ -52,6 +52,8 @@ def context(tokens, lengths, bos, pos, past):
         x = offsets.flat_values
         ids = tf.gather(tokens, tf.gather(pos, rows) - WINDOW - 1 - x)
         weights = .02 + .98 / tf.square(1 + tf.cast(x, tf.float32) / 32)
+        if idf is not None:
+            weights *= tf.gather(idf, ids)
     else:
         d = tf.range(1, WINDOW + 1)
         ids = tf.gather(tokens, tf.maximum(pos[:, None] - d, 0))
@@ -62,15 +64,34 @@ def context(tokens, lengths, bos, pos, past):
     return .5 * tf.math.log1p(result) if past else result
 
 
+def past_idf():
+    if not json.loads((ROOT / 'settings.json').read_text()).get('past_idf'):
+        return None
+    values = np.load(ROOT / 'shared/idf.npy')
+    if values.shape != (V,) or not np.isfinite(values).all() or values.min() < 1:
+        raise ValueError('Invalid IDF')
+    return tf.constant(values, tf.float32)
+
+
+def select_components(values, vectors, k, skip):
+    """eigh is ascending. Discard the largest skip eigenvalues, then take k."""
+    end = int(values.shape[0]) - skip
+    if skip < 0 or not 0 < k <= end:
+        raise ValueError('Invalid SVD component range')
+    return (tf.reverse(vectors[:, end-k:end], axis=[1]),
+            tf.reduce_sum(values[end-k:end]), tf.reduce_sum(values[end:]))
+
+
 def basis(past):
     """Randomized right singular subspace, computed only on training rows."""
     start = time.monotonic()
     data = corpus('train')
+    idf = past_idf() if past else None
     name = 'past' if past else 'recent'
 
     def blocks():
         for i in range(0, len(data[0]), BLOCK):
-            yield context(*data, tf.range(i, min(i + BLOCK, len(data[0]))), past)
+            yield context(*data, tf.range(i, min(i + BLOCK, len(data[0]))), past, idf)
 
     omega = tf.random.stateless_normal([V, RANK], [42, 0])
     sketch = tf.Variable(tf.zeros_like(omega))
@@ -90,11 +111,16 @@ def basis(past):
         if i % 100 == 0:
             print(name, 'gram', i, float(gram[0, 0]), round(time.monotonic()-start, 1))
     values, vectors = tf.linalg.eigh(gram)
-    w = q @ tf.reverse(vectors[:, -K:], axis=[1])
-    ratio = tf.reduce_sum(values[-K:]) / energy
+    skip = json.loads((ROOT / 'settings.json').read_text()).get('past_skip', 0) if past else 0
+    selected, retained, excluded = select_components(values, vectors, K, skip)
+    w = q @ selected
+    ratio = retained / energy
+    if skip:
+        print('Selected components', skip+1, 'through', skip+K, 'excluded energy', float(excluded/energy))
     tf.debugging.assert_all_finite(w, 'projection')
     print(name, 'SVD', float(ratio), time.monotonic()-start)
     np.savez(ROOT / f'{name}.npz', w=w.numpy(), energy=float(ratio),
+             skip=skip, excluded_energy=float(excluded / energy),
              seconds=time.monotonic()-start)
 
 
@@ -125,6 +151,7 @@ def cache(mode):
     folder.mkdir(exist_ok=True)
     if (folder / 'cache.json').exists():
         raise FileExistsError('Cache already prepared')
+    idf = past_idf()
     matrices = []
     for name in ['recent', 'past']:
         with np.load(ROOT / f'{name}.npz') as f:
@@ -145,7 +172,7 @@ def cache(mode):
                     pos = tf.constant(positions[i:i+BLOCK])
                     parts = []
                     for past, w in zip([False, True], matrices):
-                        x = context(*data, pos, past)
+                        x = context(*data, pos, past, idf)
                         parts.append(tf.cast(x, tf.float16) @ w)
                         del x
                     values = tf.concat(parts, axis=1)
@@ -294,6 +321,7 @@ def sample(mode):
         raise ValueError('Training incomplete')
     codec = sp.SentencePieceProcessor(model_file=str(ROOT / 'shared/tokenizer.model'))
     model = tf.keras.models.load_model(folder / 'latest.keras', compile=False)
+    idf = past_idf()
     basis_pair = []
     for name in ('recent', 'past'):
         with np.load(ROOT / f'{name}.npz') as f:
@@ -309,7 +337,7 @@ def sample(mode):
         lengths = tf.fill(tf.shape(tokens), n)
         parts = []
         for past, w in zip((False, True), basis_pair):
-            x = context(tokens, lengths, codec.bos_id(), pos, past)
+            x = context(tokens, lengths, codec.bos_id(), pos, past, idf)
             parts.append(tf.cast(x, tf.float16) @ w)
         values = tf.concat(parts, 1)
         inputs = {'length': tf.fill([size, 1], n), 'features': values}
@@ -378,7 +406,18 @@ def main():
         prepare()
         path.write_text(json.dumps(settings))
         return
-    if json.loads(path.read_text()) != settings:
+    saved = json.loads(path.read_text())
+    if saved.get('past_skip'):
+        if (saved.get('past_idf') or saved['past_skip'] != 256
+                or args.stage not in ('past', 'cache', 'train', 'clean', 'sample')
+                or args.mode not in (None, 'INT8')):
+            raise ValueError('Residual trial requires INT8 without IDF')
+        settings['past_skip'] = 256
+    if saved.get('past_idf'):
+        if args.stage not in ('past', 'cache', 'train', 'clean', 'sample') or args.mode not in (None, 'INT8'):
+            raise ValueError('IDF trial is INT8 only')
+        settings['past_idf'] = True
+    if saved != settings:
         raise ValueError('Use identical settings for both trials')
     if args.stage == 'summary':
         return summarize()
